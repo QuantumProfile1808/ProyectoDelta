@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.db.models import Prefetch, Sum
+from django.db.models import Count, Prefetch, Q, Sum
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -98,7 +98,7 @@ def _resolve_branch_id(request, profile):
 
 def _products_queryset(branch_id=None, active=True):
     queryset = Producto.objects.select_related("sucursal", "categoria").filter(
-        is_active=active
+        is_active=active, es_consumible=False
     )
     if branch_id:
         queryset = queryset.filter(sucursal_id=branch_id)
@@ -199,9 +199,18 @@ def dashboard(request):
     week_start = today - timedelta(days=today.weekday())
     month_start = today.replace(day=1)
 
-    latest_movements = _movements_queryset().order_by("-fecha", "-hora", "-id")
+    movements = _movements_queryset()
     if branch_id:
-        latest_movements = latest_movements.filter(producto__sucursal_id=branch_id)
+        movements = movements.filter(producto__sucursal_id=branch_id)
+
+    # Count the full movement history before limiting the recent activity list.
+    movement_counts = movements.aggregate(
+        entrada=Count("pk", filter=Q(tipo_de_movimiento="entrada")),
+        salida=Count("pk", filter=Q(tipo_de_movimiento="salida")),
+        total=Count("pk"),
+    )
+    movement_counts["otro"] = movement_counts.pop("total") - movement_counts["entrada"] - movement_counts["salida"]
+    latest_movements = movements.order_by("-fecha", "-hora", "-id")[:3]
 
     today_sales = _sales_queryset(today, today, branch_id)
     week_sales = _sales_queryset(week_start, today, branch_id)
@@ -211,7 +220,8 @@ def dashboard(request):
         {
             "perfil": _serialize_profile(profile),
             "sucursal": branch_id,
-            "ultimos": MovimientoSerializer(latest_movements[:3], many=True).data,
+            "ultimos": MovimientoSerializer(latest_movements, many=True).data,
+            "movimientos_por_tipo": movement_counts,
             "ventas_hoy": MovimientoSerializer(today_sales, many=True).data,
             "ventas_semana": MovimientoSerializer(week_sales, many=True).data,
             "ventas_mes": MovimientoSerializer(month_sales, many=True).data,

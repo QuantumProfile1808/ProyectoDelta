@@ -28,13 +28,16 @@ All BFF endpoints require the existing `Authorization: JWT <access>` header.
 | --- | --- |
 | `/api/bff/session/` | Current `user` with nested `perfil`, plus `perfil` |
 | `/api/bff/catalogo/` | `perfil`, `sucursal`, active `productos`, `categorias` |
-| `/api/bff/dashboard/` | `perfil`, `sucursal`, `ultimos`, `ventas_hoy`, `ventas_semana`, `ventas_mes`, `ganancia_mes`, `alertas_stock` |
+| `/api/bff/dashboard/` | `perfil`, `sucursal`, `ultimos`, `movimientos_por_tipo`, `ventas_hoy`, `ventas_semana`, `ventas_mes`, `ganancia_mes`, `alertas_stock` |
 
 Staff can omit `?sucursal=<id>` for all branches or supply a branch ID.
 Employees are restricted to their assigned branch even when they supply an ID.
 Missing employee assignments return 403. Invalid IDs return 400; nonexistent
 staff-selected branches return 404. Staff can request `?inactivos=true` on the
 catalog. Categories remain a shared lookup list.
+
+The movement distribution counts the full history within the selected branch scope.
+The recent activity list uses the three latest movements.
 
 Dashboard date ranges use Django's configured timezone (currently UTC), with
 Monday as the first day of the week. `ganancia_mes` is the sum of stored sale
@@ -83,9 +86,9 @@ the same arguments share a request. `currentData` avoids displaying a previous
 branch's products while the next branch loads. Use `skip: !user` for queries in
 components that can remain mounted outside an authenticated route.
 
-Mutations continue to use the existing CRUD endpoints. Product and movement
-writes invalidate catalog, discount quotes, and dashboard data; category writes
-invalidate category lists and catalogs; branch writes invalidate branch lists.
+Product, movement, and checkout writes invalidate catalog, discount quotes, and
+dashboard data. Category writes invalidate category lists and catalogs. Branch
+writes invalidate branch lists.
 Backup imports invalidate all these reads. Subscribed queries refresh
 automatically, and focus/reconnect events also trigger refreshes. Manual refresh
 buttons call `refetch()` instead of reloading the page. This follows RTK Query's
@@ -122,11 +125,16 @@ The branch checks described above apply to BFF reads. Existing CRUD viewsets and
 backup endpoints retain their existing permission policies and need a separate
 authorization review; these BFF changes do not secure all backend routes.
 
-Checkout still submits one existing movement request per line. Confirmed lines
-are removed from the cart after partial failure, and successful writes refresh
-stock. This is not an atomic or idempotent checkout: an ambiguous network failure
-still requires checking history before retrying. A transactional checkout endpoint
-is a separate backend improvement.
+Checkout sends the entire cart, displayed total, payment method, and a unique
+key to `POST /api/venta/confirmar/`. Django checks the products and prices
+against the current catalog and commits the sale, its movements, and stock in
+one transaction. A retry with the same key and details returns the original sale.
+The browser keeps a pending request in session storage so it can resume after a
+connection failure or page reload in the same session.
+
+The backup picker posts the selected JSON to `/api/backup/vista-previa/` and
+displays record counts. Confirmation sends that file to
+`/api/backup/importar/`. Both routes validate the backup format and its references.
 
 ## Verification
 
@@ -136,8 +144,10 @@ npm run build
 
 cd ../backend
 python manage.py check
+python manage.py test api --noinput
 ```
 
-The existing migration chain cannot replay from scratch: `api/0002` deletes a
-`Usuario` model absent from `0001`. The repository-wide ESLint check also has existing errors
+The API migration chain starts with `0001_initial`, which creates the current
+schema. `0002_reconcile_migration_history` replaces the obsolete steps through
+`0014`. The repository-wide ESLint check has existing errors
 in `Usuarios.jsx`, `promociones.jsx`, and `vite.config.js`.

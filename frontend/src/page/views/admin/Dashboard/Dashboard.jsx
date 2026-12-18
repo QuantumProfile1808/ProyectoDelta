@@ -1,9 +1,8 @@
 import "./Dashboard.css";
-import React, { useContext, useState } from "react";
+import { useContext, useState } from "react";
 import AuthContext from "../../../../AuthContext";
 import { Navigate, Link, Outlet, useLocation } from "react-router-dom";
 
-import Header from "../../../../components/Header";
 import { FaBars } from "react-icons/fa";
 
 export const Dashboard = () => {
@@ -39,13 +38,14 @@ export const Dashboard = () => {
             <li><Link to="/dashboard/tablaproductos">Productos</Link></li>
             <li><Link to="/dashboard/historial">Historial</Link></li>
             <li><Link to="/dashboard/ventas">Ventas</Link></li>
+            <li><Link to="/dashboard/turnos">Turnos</Link></li>
             <li><Link to="/dashboard/tablausuario">Usuarios</Link></li>
             <li><Link to="/dashboard/tablapromociones">Promociones</Link></li>
             <li><Link to="/dashboard/backup">Import & Export</Link></li>
           </ul>
         </nav>
 
-        <button onClick={logout} className="sidebar-logout">Logout</button>
+        <button type="button" onClick={logout} className="sidebar-logout">Cerrar sesión</button>
       </aside>
 
       {/* Toggle button outside the closed sidebar. */}

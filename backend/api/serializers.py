@@ -1,5 +1,5 @@
 from djoser.serializers import UserSerializer as BaseUserSerializer
-from .models import Perfil, Sucursal, Permiso, Categoria, Producto, Movimiento, Descuento, ProductoDescuento
+from .models import Perfil, Sucursal, Permiso, Categoria, Producto, Movimiento, Descuento, ProductoDescuento, Turno, Venta
 from django.contrib.auth.models import User
 from rest_framework import serializers
 from decimal import Decimal
@@ -54,10 +54,22 @@ class CategoriaSerializer(serializers.ModelSerializer):
 class ProductoSerializer(serializers.ModelSerializer):
     sucursal = serializers.PrimaryKeyRelatedField(queryset=Sucursal.objects.all())
     categoria = serializers.PrimaryKeyRelatedField(queryset=Categoria.objects.all())
+    stock = serializers.DecimalField(
+        max_digits=13, decimal_places=3, min_value=Decimal("0"), required=False, coerce_to_string=False
+    )
 
     class Meta:
         model = Producto
         fields = '__all__'
+        read_only_fields = ['es_consumible']
+
+    def validate(self, attrs):
+        if "stock" in attrs or "medida" in attrs:
+            stock = attrs.get("stock", getattr(self.instance, "stock", 0))
+            measured = attrs.get("medida", getattr(self.instance, "medida", False))
+            if not measured and stock % 1:
+                raise serializers.ValidationError({"stock": "Los productos por unidad requieren un stock entero."})
+        return attrs
 
 # --- Movimiento con descuentos aplicados ---
 
@@ -68,6 +80,8 @@ class MovimientoSerializer(serializers.ModelSerializer):
     usuario_nombre = serializers.SerializerMethodField()
     sucursal = serializers.SerializerMethodField()
     descuentos_aplicados = serializers.SerializerMethodField()
+    es_consumible = serializers.BooleanField(source="producto.es_consumible", read_only=True)
+    codigo_de_barras = serializers.CharField(source="producto.codigo_de_barras", read_only=True)
     total = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
 
     class Meta:
@@ -76,8 +90,10 @@ class MovimientoSerializer(serializers.ModelSerializer):
             'id', 'producto', 'producto_nombre', 'precio_unitario',
             'usuario', 'usuario_nombre', 'fecha', 'hora',
             'tipo_de_movimiento', 'metodo_de_pago', 'cantidad',
-            'descripcion', 'subtotal', 'descuentos_aplicados', 'total', 'sucursal'
+            'descripcion', 'subtotal', 'descuentos_aplicados', 'total', 'sucursal', 'venta',
+            'es_consumible', 'codigo_de_barras'
         ]
+        read_only_fields = ['venta']
         extra_kwargs = {
             "total": {"write_only": True}
         }
@@ -86,6 +102,8 @@ class MovimientoSerializer(serializers.ModelSerializer):
         return str(obj.producto) if obj.producto else None
 
     def get_precio_unitario(self, obj):
+        if obj.precio_venta is not None:
+            return obj.precio_venta
         return obj.producto.precio if obj.producto and obj.producto.precio else 0
 
     def get_usuario_nombre(self, obj):
@@ -107,6 +125,8 @@ class MovimientoSerializer(serializers.ModelSerializer):
         }
 
     def get_descuentos_aplicados(self, obj):
+        if obj.precio_venta is not None:
+            return obj.promocion_venta
         if not obj.producto:
             return None
 
@@ -168,6 +188,95 @@ class CartPricingSerializer(serializers.Serializer):
         if len(ids) != len(set(ids)):
             raise serializers.ValidationError("No repitas productos en el carrito.")
         return items
+
+
+class ConsumableItemSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=255)
+    cantidad = serializers.IntegerField(min_value=1, max_value=999999999)
+    precio_unitario = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+    )
+    codigo_de_barras = serializers.CharField(max_length=32, allow_blank=True, default="")
+
+
+class CheckoutSerializer(CartPricingSerializer):
+    items = CartItemSerializer(many=True, default=list)
+    consumibles = ConsumableItemSerializer(many=True, default=list)
+    clave = serializers.UUIDField()
+    turno_id = serializers.IntegerField(min_value=1, required=False)
+    metodo_de_pago = serializers.ChoiceField(choices=Venta.METODO_PAGO_CHOICES)
+    total_esperado = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0")
+    )
+
+    def validate(self, attrs):
+        if not attrs["items"] and not attrs["consumibles"]:
+            raise serializers.ValidationError("Agregá al menos un producto o consumible.")
+        return attrs
+
+
+class TurnoMontoSerializer(serializers.Serializer):
+    efectivo = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0"))
+
+
+class TurnoSerializer(serializers.ModelSerializer):
+    sucursal = SucursalSerializer(read_only=True)
+    abierto_por = serializers.StringRelatedField()
+    cerrado_por = serializers.StringRelatedField()
+    duracion_segundos = serializers.SerializerMethodField()
+    total_ventas = serializers.DecimalField(max_digits=None, decimal_places=2, read_only=True)
+    cantidad_ventas = serializers.IntegerField(read_only=True)
+    total_por_medio = serializers.SerializerMethodField()
+    efectivo_esperado = serializers.SerializerMethodField()
+    diferencia = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Turno
+        fields = [
+            "id", "sucursal", "abierto_por", "cerrado_por", "fecha_inicio", "fecha_fin",
+            "duracion_segundos", "efectivo_inicial", "efectivo_contado", "efectivo_esperado",
+            "diferencia", "total_ventas", "cantidad_ventas", "total_por_medio",
+        ]
+
+    def get_duracion_segundos(self, obj):
+        if obj.fecha_fin is None:
+            return None
+        return int((obj.fecha_fin - obj.fecha_inicio).total_seconds())
+
+    def get_total_por_medio(self, obj):
+        return {
+            method: format(getattr(obj, f"total_{method}"), ".2f")
+            for method, _ in Venta.METODO_PAGO_CHOICES
+        }
+
+    def get_efectivo_esperado(self, obj):
+        # Open shifts show a live estimate. Closed shifts keep the amount used at closing.
+        expected = obj.efectivo_esperado
+        if expected is None:
+            expected = obj.efectivo_inicial + obj.total_efectivo
+        return format(expected, ".2f")
+
+    def get_diferencia(self, obj):
+        if obj.efectivo_contado is None:
+            return None
+        return format(obj.efectivo_contado - obj.efectivo_esperado, ".2f")
+
+
+class TurnoMovimientoSerializer(serializers.ModelSerializer):
+    producto = serializers.CharField(source="producto.descripcion")
+
+    class Meta:
+        model = Movimiento
+        fields = ["id", "producto", "cantidad", "total"]
+
+
+class TurnoVentaSerializer(serializers.ModelSerializer):
+    usuario = serializers.StringRelatedField()
+    movimientos = TurnoMovimientoSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Venta
+        fields = ["id", "fecha_hora", "usuario", "metodo_de_pago", "total", "movimientos"]
 
 
 class ProductoDescuentoReadSerializer(serializers.ModelSerializer):

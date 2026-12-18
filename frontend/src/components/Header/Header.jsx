@@ -1,9 +1,8 @@
 import "./Header.css";
 // Shared page header.
-import React from "react";
 import { useLocation } from "react-router-dom";
 
-import { FaArrowLeft } from "react-icons/fa";
+import { FaSignOutAlt } from "react-icons/fa";
 import { SlArrowLeft } from "react-icons/sl";
 import { useProfile } from "../../page/hooks/useProfile";
 
@@ -19,12 +18,13 @@ const TAB_LABELS = {
   User: "Usuarios",
 };
 
-export default function Header({ sidebarOpen }) {
+export default function Header({ sidebarOpen, onExit, exitDisabled }) {
   const location = useLocation();
   const profile = useProfile();
   if (!profile) return null;
 
   const branch = profile.sucursal?.localidad || "Sucursal";
+  const actionLabel = onExit ? "Cerrar sesión" : "Volver";
 
   const getTabLabel = () => {
     const parts = location.pathname.split("/").filter(Boolean);
@@ -35,12 +35,14 @@ export default function Header({ sidebarOpen }) {
   return (
     <header className={`admin-header ${sidebarOpen ? "compact" : "expanded"}`}>
       <button
+        type="button"
         className="admin-header__back"
-        title="Volver"
-        onClick={() => window.history.back()}
-        aria-label="Volver"
+        title={actionLabel}
+        onClick={onExit ?? (() => window.history.back())}
+        aria-label={actionLabel}
+        disabled={exitDisabled}
       >
-        <SlArrowLeft />
+        {onExit ? <FaSignOutAlt /> : <SlArrowLeft />}
       </button>
 
       <div className="admin-header__title">

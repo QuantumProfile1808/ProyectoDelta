@@ -1,1 +1,28 @@
 @import "../../../../styles/tables.css";
+
+.inventory-product {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inventory-product small {
+  display: block;
+  color: var(--text-muted, #475569);
+  font-weight: 500;
+}
+
+.inventory-product-thumbnail {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
+
+.inventory-product-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

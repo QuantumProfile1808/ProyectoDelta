@@ -1,0 +1,53 @@
+@import "../../../../styles/tables.css";
+
+.shifts,
+.shifts * {
+  box-sizing: border-box;
+}
+
+.shifts .search-container {
+  margin: 0;
+}
+
+.shifts a {
+  color: #1d4ed8;
+}
+
+.shifts small {
+  display: block;
+  margin-top: 4px;
+  color: #475569;
+}
+
+.shifts .pagination {
+  margin: 16px 0 0;
+}
+
+.shift-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+.shift-summary div {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+}
+
+.shift-summary dt {
+  color: #475569;
+  font-size: 0.875rem;
+}
+
+.shift-summary dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+}
+
+.shift-items {
+  margin: 0;
+  padding-left: 1rem;
+}

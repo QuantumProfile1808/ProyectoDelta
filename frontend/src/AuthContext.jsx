@@ -1,16 +1,27 @@
-import React, { createContext, useEffect, useMemo } from "react";
+import React, { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { initializeUser, loginUser, logoutUser } from "./store/authSlice";
+import LogoutShiftDialog from "./components/LogoutShiftDialog";
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const dispatch = useDispatch();
   const { user, loading, initialized, error } = useSelector((state) => state.auth);
+  const [logoutRequested, setLogoutRequested] = useState(false);
+
+  const finishLogout = useCallback(() => {
+    setLogoutRequested(false);
+    return dispatch(logoutUser());
+  }, [dispatch]);
 
   useEffect(() => {
     dispatch(initializeUser());
   }, [dispatch]);
+
+  useEffect(() => {
+    if (!user) setLogoutRequested(false);
+  }, [user]);
 
   const value = useMemo(
     () => ({
@@ -25,18 +36,26 @@ export const AuthProvider = ({ children }) => {
           return null;
         }
       },
-      logout: async () => {
-        await dispatch(logoutUser());
+      logout: () => {
+        if (user?.perfil?.sucursal?.id) setLogoutRequested(true);
+        else finishLogout();
       },
     }),
-    [dispatch, error, loading, user]
+    [dispatch, error, finishLogout, loading, user]
   );
 
   if (!initialized) {
     return <div>Cargando...</div>;
   }
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {logoutRequested && user && (
+        <LogoutShiftDialog onCancel={() => setLogoutRequested(false)} onLogout={finishLogout} />
+      )}
+    </AuthContext.Provider>
+  );
 };
 
 // eslint-disable-next-line react-refresh/only-export-components

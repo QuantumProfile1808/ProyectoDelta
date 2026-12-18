@@ -1,5 +1,5 @@
 import "./EditProductModal.css";
-import React from "react";
+import { useState } from "react";
 import PropTypes from "prop-types";
 import { FaTimes, FaCheck } from "react-icons/fa";
 
@@ -9,15 +9,19 @@ const EditProductModal = ({
   show,
   onClose,
   onSubmit,
+  saving,
   formValues,
   onChange,
   sucursal: branch,
   categoria: category,
 }) => {
+  const [failedImage, setFailedImage] = useState("");
   if (!show) return null;
+
+  const imageUrl = formValues.imagen_url.trim();
   return (
     <div className="modal-backdrop">
-      <div className="modal-content custom-edit-modal">
+      <div className="modal-content custom-edit-modal edit-product-modal">
         <h3 className="admin-form-title">Editar producto</h3>
         <form onSubmit={onSubmit} className="admin-form">
           <div className="admin-form-grid">
@@ -36,11 +40,12 @@ const EditProductModal = ({
               <label>Precio</label>
               <input
                 type="number"
+                step="0.01"
                 value={formValues.precio}
                 onChange={(e) =>
                   onChange({
                     ...formValues,
-                    precio: parseFloat(e.target.value) || 0,
+                    precio: e.target.value,
                   })
                 }
               />
@@ -52,27 +57,10 @@ const EditProductModal = ({
                 type="number"
                 step={formValues.medida ? "0.001" : "1"}
                 min="0"
+                required
                 placeholder="Cantidad"
                 value={formValues.stock}
-                onChange={(e) => {
-                  let v = e.target.value;
-
-                  if (!formValues.medida) {
-                    v = v.replace(/\D+/g, "");
-                    if (v === "") {
-                      onChange({ ...formValues, stock: "" });
-                      return;
-                    }
-                    v = parseInt(v).toString();
-                  } else {
-                    if (!/^\d*\.?\d{0,3}$/.test(v)) return;
-                  }
-
-                  onChange({
-                    ...formValues,
-                    stock: v,
-                  });
-                }}
+                onChange={(e) => onChange({ ...formValues, stock: e.target.value })}
               />
             </div>
 
@@ -122,13 +110,50 @@ const EditProductModal = ({
                 ))}
               </select>
             </div>
+
+            <div className="admin-form-field edit-product-photo">
+              <label htmlFor="edit-product-photo">URL de la foto</label>
+              <input
+                id="edit-product-photo"
+                type="url"
+                maxLength={500}
+                value={formValues.imagen_url}
+                onChange={(e) => {
+                  setFailedImage("");
+                  onChange({ ...formValues, imagen_url: e.target.value });
+                }}
+              />
+              {/^https?:\/\//i.test(imageUrl) && (
+                <div className="edit-product-photo-preview">
+                  <img
+                    key={imageUrl}
+                    src={imageUrl}
+                    alt="Vista previa de la foto del producto"
+                    hidden={failedImage === imageUrl}
+                    onError={() => setFailedImage(imageUrl)}
+                    onLoad={() => setFailedImage("")}
+                  />
+                  {failedImage === imageUrl && <span role="status">No se pudo cargar la vista previa.</span>}
+                </div>
+              )}
+              {formValues.imagen_url && (
+                <button
+                  type="button"
+                  className="admin-form-btn admin-form-btn--secondary"
+                  onClick={() => onChange({ ...formValues, imagen_url: "" })}
+                  disabled={saving}
+                >
+                  Quitar foto
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="modal-buttons edit-modal-buttons">
-            <button type="button" className="btn-cancel" onClick={onClose}>
+            <button type="button" className="btn-cancel" onClick={onClose} aria-label="Cancelar edición" disabled={saving}>
               <FaTimes />
             </button>
-            <button type="submit" className="btn-confirm">
+            <button type="submit" className="btn-confirm" aria-label="Guardar cambios" disabled={saving}>
               <FaCheck />
             </button>
           </div>
@@ -142,6 +167,7 @@ EditProductModal.propTypes = {
   show: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
+  saving: PropTypes.bool.isRequired,
   formValues: PropTypes.object.isRequired,
   onChange: PropTypes.func.isRequired,
   sucursal: PropTypes.array.isRequired,

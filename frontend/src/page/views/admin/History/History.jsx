@@ -176,6 +176,12 @@ export const History = () => {
               <div>
                 Producto vendido: <b>{selected.producto_nombre}</b>
               </div>
+              {selected.es_consumible && (
+                <div>
+                  <b>Consumible</b>
+                  {selected.codigo_de_barras && <span> · Código {selected.codigo_de_barras}</span>}
+                </div>
+              )}
               <div>
                 Cantidad vendida: <b>{Number(selected.cantidad)}</b>
               </div>

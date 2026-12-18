@@ -19,11 +19,16 @@ For an existing initialized database without a staff account, run
 `python manage.py createsuperuser` from this directory. Role decisions use
 `User.is_staff`, matching the frontend's protected admin routes.
 
-Cart permission and pricing regression tests (isolated in-memory database):
+Checkout, inventory, and backup regression tests (isolated SQLite database):
 
 ```sh
-python -B manage.py test api.test_cart_pricing --settings=crud.test_settings --noinput
+python -B manage.py test api --noinput
 ```
 
-These settings bypass the existing broken API migration history and test the
-current models; they do not validate migrations or touch the application database.
+Apply the database changes with `python manage.py migrate` before using the updated app.
+`0001_initial` creates the baseline API schema,
+`0002_reconcile_migration_history` replaces the older steps through `0014`, and
+`0015_decimal_stock_and_checkout` adds three decimal places to stock and groups
+new sales in `Venta`. Historical movements remain available in the existing reports.
+A database with a partially applied older history requires the migration files
+from the version that created it.

@@ -94,11 +94,15 @@ export default function useFinance(profileBranchId, isAdmin = false) {
       0
     );
 
+    const saleCount = new Set(list.map((movement) =>
+      movement.venta ? `venta-${movement.venta}` : `movimiento-${movement.id}`
+    )).size;
+
     return {
-      saleCount: list.length,
+      saleCount,
       units: list.reduce((total, movement) => total + Number(movement.cantidad || 0), 0),
       balance,
-      averageTicket: list.length ? balance / list.length : 0,
+      averageTicket: saleCount ? balance / saleCount : 0,
       products: Object.values(productList).sort((a, b) => b.units - a.units),
       paymentMethods: Object.entries(paymentMethods)
         .map(([displayName, total]) => ({ name: displayName, total }))

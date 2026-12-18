@@ -13,10 +13,11 @@ function withParams(path, params = {}) {
 export const bffApi = createApi({
   reducerPath: "bffApi",
   baseQuery: async (args, { signal, dispatch }) => {
-    const { url, body, ...options } = typeof args === "string" ? { url: args } : args;
+    const { url, body, timeout, ...options } = typeof args === "string" ? { url: args } : args;
+    const requestSignal = timeout ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : signal;
     try {
       return { data: await apiFetch(url, {
-        ...options, signal,
+        ...options, signal: requestSignal,
         ...(body !== undefined ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}),
       }) };
     } catch (error) {
@@ -24,7 +25,7 @@ export const bffApi = createApi({
       return { error: { status: error.status || "FETCH_ERROR", data: error.data, message: error.message } };
     }
   },
-  tagTypes: ["Catalog", "Dashboard", "Categories", "Branches"],
+  tagTypes: ["Catalog", "Dashboard", "Categories", "Branches", "Shifts"],
   refetchOnFocus: true,
   refetchOnReconnect: true,
   endpoints: (builder) => ({
@@ -45,10 +46,33 @@ export const bffApi = createApi({
       query: () => "/api/sucursal/",
       providesTags: ["Branches"],
     }),
+    getShifts: builder.query({
+      query: ({ sucursal, page }) => withParams("/api/turno/", { sucursal, page }),
+      providesTags: ["Shifts"],
+    }),
+    getShift: builder.query({
+      query: (id) => `/api/turno/${id}/`,
+      providesTags: ["Shifts"],
+    }),
+    getCurrentShift: builder.query({
+      query: () => "/api/turno/actual/",
+      providesTags: ["Shifts"],
+    }),
+    openShift: builder.mutation({
+      query: (body) => ({ url: "/api/turno/abrir/", method: "POST", body }),
+      invalidatesTags: ["Shifts"],
+    }),
+    closeShift: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/api/turno/${id}/cerrar/`, method: "POST", body }),
+      invalidatesTags: ["Shifts"],
+    }),
     getAppliedDiscounts: builder.query({
       query: (items) => ({ url: "/api/descuento/aplicar/", method: "POST", body: { items } }),
       providesTags: ["Catalog"],
       keepUnusedDataFor: 0,
+    }),
+    lookupProductByBarcode: builder.query({
+      query: (code) => withParams("/api/producto/buscar-codigo/", { codigo: code }),
     }),
     createProduct: builder.mutation({
       query: (body) => ({ url: "/api/producto/", method: "POST", body }),
@@ -62,6 +86,10 @@ export const bffApi = createApi({
       query: (body) => ({ url: "/api/movimiento/", method: "POST", body }),
       invalidatesTags: ["Catalog", "Dashboard"],
     }),
+    checkout: builder.mutation({
+      query: (body) => ({ url: "/api/venta/confirmar/", method: "POST", body, timeout: 20000 }),
+      invalidatesTags: (result) => result ? ["Catalog", "Dashboard", "Shifts"] : [],
+    }),
     createCategory: builder.mutation({
       query: (body) => ({ url: "/api/categoria/", method: "POST", body }),
       invalidatesTags: ["Categories"],
@@ -70,9 +98,12 @@ export const bffApi = createApi({
       query: (body) => ({ url: "/api/sucursal/", method: "POST", body }),
       invalidatesTags: ["Branches"],
     }),
+    previewBackup: builder.mutation({
+      query: (body) => ({ url: "/api/backup/vista-previa/", method: "POST", body }),
+    }),
     importBackup: builder.mutation({
       query: (body) => ({ url: "/api/backup/importar/", method: "POST", body }),
-      invalidatesTags: ["Catalog", "Dashboard", "Categories", "Branches"],
+      invalidatesTags: ["Catalog", "Dashboard", "Categories", "Branches", "Shifts"],
     }),
   }),
 });
@@ -81,5 +112,8 @@ export const {
   useGetCatalogQuery, useGetDashboardQuery, useGetCategoriesQuery, useGetBranchesQuery,
   useCreateProductMutation, useUpdateProductMutation, useCreateMovementMutation,
   useCreateCategoryMutation, useCreateBranchMutation, useImportBackupMutation,
-  useGetAppliedDiscountsQuery,
+  useGetAppliedDiscountsQuery, useCheckoutMutation, usePreviewBackupMutation,
+  useLazyLookupProductByBarcodeQuery,
+  useGetShiftsQuery, useGetShiftQuery, useGetCurrentShiftQuery, useOpenShiftMutation, useCloseShiftMutation,
+  useLazyGetCurrentShiftQuery,
 } = bffApi;

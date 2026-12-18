@@ -1,44 +1,62 @@
 import "./Products.css";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useCategories } from "../../../hooks/useCategories";
 import { useBranches } from "../../../hooks/useBranches";
-
-
-
-
-import { useCreateProductMutation } from "../../../../api/bffApi";
+import { useCreateProductMutation, useLazyLookupProductByBarcodeQuery } from "../../../../api/bffApi";
 import { getErrorMessage } from "../../../../api/client";
 
 import CreateBranch from "./components/CreateBranch";
 import CreateCategory from "./components/CreateCategory";
 
-const Products = () => {
-  const [form, setForm] = useState({
-    descripcion: "",
-    precio: "",
-    stock: "",
-    sucursal: "",
-    categoria: "",
-    medida: "",
-  });
+const EMPTY_PRODUCT = {
+  codigo_de_barras: "",
+  descripcion: null,
+  imagen_url: null,
+  precio: "",
+  stock: "",
+  sucursal: "",
+  categoria: "",
+  medida: "false",
+};
 
+const Products = () => {
+  const [form, setForm] = useState(EMPTY_PRODUCT);
+  const [createdProduct, setCreatedProduct] = useState("");
   const [createProduct, { isLoading, error }] = useCreateProductMutation();
+  const [lookupProduct, lookup, { lastArg }] = useLazyLookupProductByBarcodeQuery();
   const branches = useBranches();
   const categories = useCategories();
 
   const [showBranch, setShowBranch] = useState(false);
   const [showCategory, setShowCategory] = useState(false);
 
+  const barcode = form.codigo_de_barras.trim();
+  const lookupMatchesBarcode = lastArg === barcode;
+  const suggestion = lookupMatchesBarcode ? lookup.currentData : undefined;
+  const lookingUp = lookupMatchesBarcode && lookup.isFetching;
+  const lookupError = lookupMatchesBarcode && lookup.error;
+  // Explicit edits take precedence over suggestions for the current barcode.
+  const description = form.descripcion ?? suggestion?.descripcion ?? "";
+  const imageUrl = form.imagen_url ?? suggestion?.imagen_url ?? "";
+
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setForm({ ...form, [name]: type === "checkbox" ? checked : value });
+    const { name, value } = e.target;
+    setCreatedProduct("");
+    setForm((previous) => ({ ...previous, [name]: value }));
+  };
+
+  const searchBarcode = () => {
+    if (barcode && !lookingUp && !isLoading) lookupProduct(barcode, true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
 
     const payload = {
-      descripcion: form.descripcion,
+      codigo_de_barras: barcode,
+      descripcion: description,
+      imagen_url: imageUrl.trim(),
       precio: form.precio,
       stock: form.stock,
       sucursal: form.sucursal,
@@ -47,19 +65,12 @@ const Products = () => {
     };
 
     try {
-      await createProduct(payload).unwrap();
+      const product = await createProduct(payload).unwrap();
+      setCreatedProduct(product.descripcion);
+      setForm(EMPTY_PRODUCT);
     } catch {
       return;
     }
-
-    setForm({
-      descripcion: "",
-      precio: "",
-      stock: "",
-      sucursal: "",
-      categoria: "",
-      medida: "",
-    });
   };
 
   return (
@@ -69,40 +80,114 @@ const Products = () => {
         <h3 className="admin-form-title">Crear producto</h3>
         <form onSubmit={handleSubmit} className="admin-form">
           <div className="admin-form-grid">
+            <div className="admin-form-field product-barcode">
+              <label htmlFor="new-product-barcode">Código de barras</label>
+              <div className="product-barcode-controls">
+                <input
+                  id="new-product-barcode"
+                  type="text"
+                  name="codigo_de_barras"
+                  autoComplete="off"
+                  maxLength={32}
+                  value={form.codigo_de_barras}
+                  onChange={handleChange}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    searchBarcode();
+                  }}
+                />
+                <button
+                  type="button"
+                  className="admin-form-btn admin-form-btn--secondary"
+                  disabled={!barcode || lookingUp || isLoading}
+                  onClick={searchBarcode}
+                >
+                  {lookingUp ? "Buscando…" : "Buscar por código"}
+                </button>
+              </div>
+              {lookupError && <p className="product-lookup-message" role="alert">{getErrorMessage(lookupError)}</p>}
+              {!lookingUp && !lookupError && suggestion?.encontrado === false && (
+                <p className="product-lookup-message" role="status">
+                  Código sin ficha en Open Food Facts. Podés completar el producto manualmente.
+                </p>
+              )}
+              {!lookingUp && !lookupError && suggestion?.encontrado && (
+                <p className="product-lookup-message" role="status">
+                  Producto encontrado. Revisá la sugerencia y completá los datos de tu local.
+                </p>
+              )}
+            </div>
             <div className="admin-form-field">
-              <label>Descripción</label>
+              <label htmlFor="new-product-description">Descripción</label>
               <input
+                id="new-product-description"
                 type="text"
                 name="descripcion"
-                placeholder="Descripción"
-                value={form.descripcion}
+                required
+                maxLength={255}
+                value={description}
                 onChange={handleChange}
               />
             </div>
             <div className="admin-form-field">
-              <label>Precio</label>
+              <label htmlFor="new-product-image">URL de la foto</label>
               <input
+                id="new-product-image"
+                type="url"
+                name="imagen_url"
+                maxLength={500}
+                value={imageUrl}
+                onChange={handleChange}
+              />
+              {/^https?:\/\//i.test(imageUrl) && (
+                <div className="product-photo-preview">
+                  <img
+                    src={imageUrl}
+                    alt="Vista previa de la foto del producto"
+                    key={imageUrl}
+                    onError={(event) => { event.currentTarget.hidden = true; }}
+                  />
+                  {suggestion?.imagen_url === imageUrl && (
+                    <a href={`https://world.openfoodfacts.org/product/${encodeURIComponent(barcode)}`} target="_blank" rel="noreferrer">
+                      Foto de Open Food Facts
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="admin-form-field">
+              <label htmlFor="new-product-price">Precio</label>
+              <input
+                id="new-product-price"
                 type="number"
                 name="precio"
-                placeholder="Precio"
+                required
+                step="0.01"
                 value={form.precio}
                 onChange={handleChange}
               />
             </div>
             <div className="admin-form-field">
-              <label>Stock</label>
+              <label htmlFor="new-product-stock">Stock</label>
               <input
+                id="new-product-stock"
                 type="number"
                 name="stock"
+                required
+                step={form.medida === "true" ? "0.001" : "1"}
+                min="0"
                 placeholder="Stock"
                 value={form.stock}
                 onChange={handleChange}
               />
             </div>
             <div className="admin-form-field">
-              <label>Sucursal</label>
+              <label htmlFor="new-product-branch">Sucursal</label>
               <select
+                id="new-product-branch"
                 name="sucursal"
+                required
                 value={form.sucursal}
                 onChange={handleChange}
               >
@@ -115,9 +200,11 @@ const Products = () => {
               </select>
             </div>
             <div className="admin-form-field">
-              <label>Categoría</label>
+              <label htmlFor="new-product-category">Categoría</label>
               <select
+                id="new-product-category"
                 name="categoria"
+                required
                 value={form.categoria}
                 onChange={handleChange}
               >
@@ -130,13 +217,13 @@ const Products = () => {
               </select>
             </div>
             <div className="admin-form-field">
-              <label>Medida</label>
+              <label htmlFor="new-product-measure">Medida</label>
               <select
+                id="new-product-measure"
                 name="medida"
                 value={form.medida}
                 onChange={handleChange}
               >
-                <option value="">Seleccione un tipo de medición</option>
                 <option value="false">Unidad</option>
                 <option value="true">KG</option>
               </select>
@@ -144,6 +231,7 @@ const Products = () => {
           </div>
 
           {error && <p role="alert">{getErrorMessage(error)}</p>}
+          {createdProduct && <p role="status">Producto «{createdProduct}» creado.</p>}
           <div className="admin-form-actions">
             <button type="submit" disabled={isLoading} className="admin-form-btn admin-form-btn--primary">Crear Producto</button>
           </div>

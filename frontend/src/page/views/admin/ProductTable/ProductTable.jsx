@@ -11,6 +11,7 @@ import { useResponsiveItemsPerPage } from "../../../hooks/useProductPageSize";
 import { useProfile } from "../../../hooks/useProfile";
 import { useGetCatalogQuery, useUpdateProductMutation, useCreateMovementMutation } from "../../../../api/bffApi";
 import { getErrorMessage } from "../../../../api/client";
+import { formatStock } from "../../../../utils/stock";
 import { useAuth } from "../../../../AuthContext";
 
 function AddStock({ product, onClose, onSave }) {
@@ -19,9 +20,9 @@ function AddStock({ product, onClose, onSave }) {
 
   const handleSubmit = () => {
     const normalized = String(quantity).replace(',', '.').trim();
-    const numericValue = parseFloat(normalized);
+    const numericValue = Number(normalized);
 
-    if (isNaN(numericValue) || numericValue <= 0) {
+    if (!/^\d*(?:\.\d{1,3})?$/.test(normalized) || !Number.isFinite(numericValue) || numericValue <= 0) {
       alert("Ingrese un número válido");
       return;
     }
@@ -42,27 +43,12 @@ function AddStock({ product, onClose, onSave }) {
         <h3>Agregar stock a {product.descripcion}</h3>
 
         <input
-          type="number"
-          step={product.medida ? "0.001" : "1"}
-          min="0"
+          type="text"
+          inputMode={product.medida ? "decimal" : "numeric"}
+          aria-label={product.medida ? "Cantidad en kg" : "Cantidad en unidades"}
           placeholder="Cantidad"
           value={quantity}
-          onChange={(e) => {
-            let v = e.target.value;
-
-            // Normalize comma to dot for decimals
-            v = v.replace(',', '.');
-
-            if (!product.medida) {
-              // Unit quantities must be integers.
-              v = v.replace(/\D+/g, "");
-            } else {
-              // Allow up to three decimals for kilograms.
-              if (!/^\d*\.?\d{0,3}$/.test(v)) return;
-            }
-
-            setQuantity(v);
-          }}
+          onChange={(e) => setQuantity(e.target.value)}
         />
 
         <div className="popup-buttons">
@@ -78,17 +64,22 @@ function AddStock({ product, onClose, onSave }) {
   );
 }
 
+function productFormValues(product = {}) {
+  return {
+    descripcion: product.descripcion ?? "",
+    precio: String(product.precio ?? ""),
+    stock: String(product.stock ?? 0),
+    sucursal: String(product.sucursal ?? ""),
+    categoria: String(product.categoria ?? ""),
+    medida: Boolean(product.medida),
+    imagen_url: product.imagen_url ?? "",
+  };
+}
+
 const ProductTable = () => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  const [formValues, setFormValues] = useState({
-    descripcion: "",
-    precio: "",
-    stock: 0,
-    sucursal: "",
-    categoria: "",
-    medida: false,
-  });
+  const [formValues, setFormValues] = useState(() => productFormValues());
   const [selectedProduct, setSelectedProduct] = useState(null);
   const branch = useBranches();
   const category = useCategories();
@@ -96,7 +87,7 @@ const ProductTable = () => {
   const profile = useProfile();
   const { user } = useAuth();
   // Filters
-  const [nameFilter, setNameFilter] = useState("");
+  const [productFilter, setProductFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
 
   // Pagination
@@ -107,7 +98,7 @@ const ProductTable = () => {
     { inactivos: showInactive }, { skip: !user }
   );
   const productList = currentData?.productos ?? [];
-  const [updateProduct] = useUpdateProductMutation();
+  const [updateProduct, { isLoading: savingProduct }] = useUpdateProductMutation();
   const [createMovement, { isLoading: savingStock }] = useCreateMovementMutation();
 
   const openPopup = (product) => setSelectedProduct(product);
@@ -144,35 +135,31 @@ const ProductTable = () => {
 
   const openEditModal = (product) => {
     setEditingProduct(product);
-    setFormValues({
-      descripcion: product.descripcion || "",
-      precio: parseFloat(product.precio) || "",
-      stock: parseFloat(product.stock, 10) || 0,
-      medida: product.medida || false,
-      sucursal: product.sucursal || "",
-      categoria: product.categoria || "",
-    });
+    setFormValues(productFormValues(product));
     setShowEditModal(true);
+  };
+
+  const closeEditModal = () => {
+    setShowEditModal(false);
+    setEditingProduct(null);
   };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
-    const id = editingProduct.id;
+    if (!editingProduct || savingProduct) return;
 
-    const payload = {
-      ...formValues,
-      precio: parseFloat(formValues.precio),
-      stock: formValues.medida
-        ? parseFloat(formValues.stock).toFixed(3)
-        : parseInt(formValues.stock, 10),
-      sucursal: parseInt(formValues.sucursal, 10),
-      categoria: parseInt(formValues.categoria, 10),
-    };
+    const original = productFormValues(editingProduct);
+    const submitted = { ...formValues, imagen_url: formValues.imagen_url.trim() };
+    // Send only edits so a photo change does not overwrite newer stock.
+    const changes = Object.entries(submitted).filter(([field, value]) => value !== original[field]);
+    if (!changes.length) {
+      closeEditModal();
+      return;
+    }
 
     try {
-      await updateProduct({ id, ...payload }).unwrap();
-      setShowEditModal(false);
-      setEditingProduct(null);
+      await updateProduct({ id: editingProduct.id, ...Object.fromEntries(changes) }).unwrap();
+      closeEditModal();
     } catch (err) {
       alert(getErrorMessage(err));
     }
@@ -182,14 +169,15 @@ const ProductTable = () => {
   if (error) return <div role="alert">{getErrorMessage(error)} <button onClick={refetch}>Reintentar</button></div>;
 
   // Combined filters
+  const searchTerm = productFilter.trim().toLowerCase();
   const filteredProducts = productList.filter((p) => {
-    const matchesName = nameFilter
-      ? p.descripcion?.toLowerCase().includes(nameFilter.toLowerCase())
-      : true;
+    const matchesProduct = !searchTerm ||
+      p.descripcion?.toLowerCase().includes(searchTerm) ||
+      p.codigo_de_barras?.toLowerCase().includes(searchTerm);
     const matchesCategory = categoryFilter
       ? p.categoria === parseInt(categoryFilter, 10)
       : true;
-    return matchesName && matchesCategory;
+    return matchesProduct && matchesCategory;
   });
 
   // Paginate filtered results
@@ -219,10 +207,11 @@ const ProductTable = () => {
       <div className="search-container">
         <input
           type="text"
-          placeholder="Filtrar por nombre"
-          value={nameFilter}
+          placeholder="Buscar por nombre o código"
+          aria-label="Buscar por nombre o código"
+          value={productFilter}
           onChange={(e) => {
-            setNameFilter(e.target.value);
+            setProductFilter(e.target.value);
             setCurrentPage(1);
           }}
         />
@@ -282,9 +271,27 @@ const ProductTable = () => {
           {paginatedProducts.map((p) => (
             <tr key={p.id}>
               <td>{p.id}</td>
-              <td>{p.descripcion}</td>
+              <td>
+                <div className="inventory-product">
+                  <span className="inventory-product-thumbnail" aria-hidden="true">
+                    {/^https?:\/\//i.test(p.imagen_url ?? "") && (
+                      <img
+                        key={p.imagen_url}
+                        src={p.imagen_url}
+                        alt=""
+                        loading="lazy"
+                        onError={(event) => { event.currentTarget.hidden = true; }}
+                      />
+                    )}
+                  </span>
+                  <span>
+                    {p.descripcion}
+                    {p.codigo_de_barras && <small>{p.codigo_de_barras}</small>}
+                  </span>
+                </div>
+              </td>
               <td>{p.precio}</td>
-              <td>{Number(p.stock)}</td>
+              <td>{formatStock(p)}</td>
               <td>
                 {branch.find((s) => s.id === p.sucursal)?.localidad} -{" "}
                 {branch.find((s) => s.id === p.sucursal)?.direccion}
@@ -358,8 +365,9 @@ const ProductTable = () => {
 
       <EditProductModal
         show={showEditModal}
-        onClose={() => setShowEditModal(false)}
+        onClose={closeEditModal}
         onSubmit={handleEditSubmit}
+        saving={savingProduct}
         formValues={formValues}
         onChange={setFormValues}
         sucursal={branch}

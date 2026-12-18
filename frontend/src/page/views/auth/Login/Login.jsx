@@ -1,14 +1,13 @@
 import "./Login.css";
-import React, { useState, useContext } from "react";
+import { useState, useContext } from "react";
 import AuthContext from "../../../../AuthContext";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 
 import { Modal } from "../../../../components/Modal";
 import Button from "../../../../components/Button";
 
 export const Login = () => {
-  const navigate = useNavigate();
-  const { login, loading, error } = useContext(AuthContext);
+  const { user, login, loading, error } = useContext(AuthContext);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showModal, setShowModal] = useState(false);
@@ -16,25 +15,15 @@ export const Login = () => {
   const handleLogin = async (e) => {
     e.preventDefault();
     try {
-      const userData = await login(username, password);
-      console.log("Login result:", userData);
-
-      if (!userData) {
-        setShowModal(true);
-        return;
-      }
-
-      // Authenticated user
-      if (userData.is_staff) {
-        navigate("/dashboard");
-      } else {
-        navigate("/User");
-      }
+      if (!(await login(username, password))) setShowModal(true);
     } catch (err) {
       console.error("Unexpected error:", err);
       setShowModal(true);
     }
   };
+
+  // A visit to the login route must not replace an active cashier session.
+  if (user) return <Navigate to={user.is_staff ? "/dashboard" : "/User"} replace />;
 
   return (
     <div className="login-bg">

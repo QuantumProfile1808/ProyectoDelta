@@ -1,5 +1,11 @@
 import { apiFetch } from "./client";
 
+export function backupForm(file) {
+  const form = new FormData();
+  form.append("archivo", file);
+  return form;
+}
+
 export async function downloadBackup() {
   const data = await apiFetch("/api/backup/exportar/");
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], {

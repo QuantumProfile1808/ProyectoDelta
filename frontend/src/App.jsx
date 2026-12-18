@@ -17,6 +17,7 @@ import MenuDashboard from "./page/views/admin/MenuDashboard";
 import PromotionTable from "./page/views/admin/PromotionTable";
 import Promotions from "./page/views/admin/Promotions";
 import BackupPage from "./page/views/admin/BackupPage";
+import Shifts, { ShiftDetail } from "./page/views/admin/Shifts/Shifts";
 function AdminLayout() {
   return (
     <>
@@ -53,6 +54,8 @@ function App() {
             <Route path="productos" element={<Products />} />
             <Route path="historial" element={<History />} />
             <Route path="ventas" element={<Sales />} />
+            <Route path="turnos" element={<Shifts />} />
+            <Route path="turnos/:id" element={<ShiftDetail />} />
             <Route path="usuarios" element={<Users />} />
             <Route path="tablausuario" element={<UserTable />} />
             <Route path="TablaProductos" element={<ProductTable />} />

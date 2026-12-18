@@ -5,6 +5,13 @@ import React, { useState, useContext } from "react";
 import { useDashboardData } from "../../../hooks/useDashboardData";
 import AuthContext from "../../../../AuthContext";
 import { Link } from "react-router-dom";
+import { formatStock } from "../../../../utils/stock";
+
+const MOVEMENT_TYPES = [
+  { type: "salida", label: "Salidas", color: "#3b82f6" },
+  { type: "entrada", label: "Entradas", color: "#10b981" },
+  { type: "otro", label: "Otros movimientos", color: "#f59e0b" },
+];
 
 export default function MenuDashboard() {
   const { user } = useContext(AuthContext);
@@ -13,6 +20,7 @@ export default function MenuDashboard() {
 
   const {
     latestMovements,
+    movementCounts,
     salesToday,
     salesWeek,
     salesMonth,
@@ -61,7 +69,8 @@ export default function MenuDashboard() {
     new Intl.NumberFormat("es-AR", {
       style: "currency",
       currency: "ARS",
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(Number(value || 0));
 
   const todaySalesAmount = salesToday.reduce(
@@ -88,17 +97,10 @@ export default function MenuDashboard() {
 
   const greetingTitle = user?.username ? `Hola, ${user.username}` : "Hola";
 
-  const movementTypes = latestMovements.reduce((acc, m) => {
-    const movementType = m.tipo_de_movimiento || "Otro";
-    acc[movementType] = (acc[movementType] || 0) + 1;
-    return acc;
-  }, {});
-
-  const typeData = Object.entries(movementTypes).map(([movementType, quantity], index) => ({
-    type: movementType,
-    count: quantity,
-    color: ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444"][index % 5],
-  }));
+  const typeData = MOVEMENT_TYPES.map((item) => ({
+    ...item,
+    count: movementCounts[item.type] ?? 0,
+  })).filter((item) => item.count > 0);
 
   const totalMovements = typeData.reduce((acc, item) => acc + item.count, 0);
   const pieData = typeData.map((item, index) => {
@@ -167,7 +169,7 @@ export default function MenuDashboard() {
         <article className="panel-card chart-card">
           <div className="panel-header">
             <div>
-              <p className="eyebrow">Insights</p>
+              <p className="eyebrow">Historial completo</p>
               <h3>Distribución de movimientos</h3>
             </div>
           </div>
@@ -195,9 +197,8 @@ export default function MenuDashboard() {
                       fill="transparent"
                       stroke={segment.color}
                       strokeWidth="20"
-                      strokeDasharray={`${dashLength} ${circumference}`}
-                      strokeDashoffset={circumference * (1 - segment.start)}
-                      strokeLinecap="round"
+                      strokeDasharray={`${dashLength} ${circumference - dashLength}`}
+                      strokeDashoffset={-circumference * segment.start}
                       transform="rotate(-90 60 60)"
                     />
                   );
@@ -211,13 +212,13 @@ export default function MenuDashboard() {
 
             <div className="legend-list">
               {typeData.length === 0 ? (
-                <p className="empty-state">No hay datos de movimiento recientes.</p>
+                <p className="empty-state">No hay movimientos registrados.</p>
               ) : (
                 typeData.map((item) => (
                   <div key={item.type} className="legend-item">
                     <span className="legend-swatch" style={{ background: item.color }} />
                     <div>
-                      <strong>{item.type}</strong>
+                      <strong>{item.label}</strong>
                       <p>{item.count} registro{item.count === 1 ? "" : "s"}</p>
                     </div>
                   </div>
@@ -252,7 +253,7 @@ export default function MenuDashboard() {
                   {alertProducts.slice(0, 8).map((item) => (
                     <tr key={item.id} className={item.rowClass}>
                       <td>{item.descripcion || item.nombre || "Sin nombre"}</td>
-                      <td>{Number(item.stock)}</td>
+                      <td>{formatStock(item)}</td>
                       <td>
                         <span className={`alert-badge ${
                           item.status === "Sin stock" ? "badge-danger" : "badge-warning"

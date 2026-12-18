@@ -176,6 +176,30 @@
   display: inline-block;
 }
 
+.cart-consumable-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 0.8rem;
+}
+
+.cart-consumable-actions button {
+  padding: 2px 6px;
+}
+
+@media (max-width: 640px) {
+  .table-modal {
+    min-width: 440px;
+    table-layout: auto;
+  }
+
+  .table-modal .desc-cell {
+    min-width: 110px;
+    white-space: normal;
+  }
+}
+
 @keyframes fadeInModal {
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
