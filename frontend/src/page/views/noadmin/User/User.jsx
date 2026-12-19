@@ -1,18 +1,21 @@
 import "./User.css";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useSelector } from "react-redux";
+import { FiChevronLeft, FiChevronRight, FiLogOut, FiMinus, FiPlus, FiRefreshCw, FiSearch, FiShoppingBag, FiShoppingCart } from "react-icons/fi";
+import { LuScanBarcode } from "react-icons/lu";
 import { useAuth } from "../../../../AuthContext";
 import { useCheckoutMutation, useGetCurrentShiftQuery } from "../../../../api/bffApi";
 import { getErrorMessage } from "../../../../api/client";
 import { downloadBackup } from "../../../../api/backup";
 import BackupImport from "../../../../components/BackupImport/BackupImport";
+import { formatCurrency } from "../../../../utils/payments";
 import { formatStock } from "../../../../utils/stock";
 import CartModal from "./components/CartModal";
+import ProductPhoto from "./components/ProductPhoto";
 import ShiftControl from "./components/ShiftControl";
 
 
 import { useAppliedDiscounts } from "../../../hooks/useAppliedDiscounts";
-import Header from "../../../../components/Header";
 import useBranchProducts from "../../../hooks/useBranchProducts";
 import { useProfile } from "../../../hooks/useProfile";
 
@@ -27,7 +30,7 @@ export default function User() {
   const { logout } = useAuth();
   const profile = useProfile();
 
-  const { products: productList, categories: categories, loading, error, refetch } = useBranchProducts(profile?.sucursal?.id);
+  const { products: productList, categories, loading, fetching, error, refetch } = useBranchProducts(profile?.sucursal?.id);
   const [checkout, { isLoading: savingSale }] = useCheckoutMutation();
   const shiftQuery = useGetCurrentShiftQuery(undefined, { pollingInterval: 15000, skipPollingIfUnfocused: true });
   const activeShiftId = shiftQuery.data?.turno?.id;
@@ -65,10 +68,10 @@ export default function User() {
   const catalogReady = (!loading && !error) || Boolean(pendingCheckout);
 
   useEffect(() => {
-    if (!activeShiftId || pendingCheckout) return;
+    if (!activeShiftId || pendingCheckout || showModal) return;
     const nextInput = editingConsumable ? consumableNameInput : scannerInput;
     nextInput.current?.focus();
-  }, [activeShiftId, editingConsumable, pendingCheckout]);
+  }, [activeShiftId, editingConsumable, pendingCheckout, showModal]);
 
   useEffect(() => {
     if (scannedWeight) document.getElementById(`cashier-quantity-${scannedWeight.id}`)?.focus();
@@ -193,7 +196,10 @@ export default function User() {
   const { lines, loading: pricing, error: pricingError, refetch: retryPricing } = useAppliedDiscounts(selectedProducts);
 
   const cartLines = useMemo(() => [
-    ...lines,
+    ...lines.map((line) => {
+      const product = productList.find((item) => item.id === line.producto_id);
+      return { ...line, imagen_url: product?.imagen_url, medida: product?.medida };
+    }),
     ...consumables.map((item) => ({
       consumableId: item.id,
       producto_nombre: item.nombre,
@@ -201,12 +207,10 @@ export default function User() {
       precio_unitario: Number(item.precio_unitario),
       line_total: Number((item.cantidad * Number(item.precio_unitario)).toFixed(2)),
     })),
-  ], [lines, consumables]);
+  ], [lines, consumables, productList]);
 
   const grandTotal = cartLines.reduce((sum, line) => sum + line.line_total, 0);
-  const totalItems = cartLines.reduce((sum, line) => sum + line.cantidad, 0);
-
-  const hasCartProducts = selectedProducts.length > 0 || consumables.length > 0;
+  const cartLineCount = selectedProducts.length + consumables.length;
 
   const filteredProducts = productList.filter((p) => {
     const term = searchTerm.toLowerCase();
@@ -253,7 +257,7 @@ export default function User() {
       setCart({});
       setConsumables([]);
       setScanMessage("");
-      setSaleMessage(`Venta #${sale.id} registrada · $${Number(sale.total).toFixed(2)}`);
+      setSaleMessage(`Venta #${sale.id} registrada · ${formatCurrency(sale.total)}`);
     } catch (error) {
       if ([400, 403, 404, 409].includes(error.status)) {
         sessionStorage.removeItem(pendingStorageKey);
@@ -294,266 +298,310 @@ export default function User() {
   }
 
   return (
-    <div className="user-container">
-      <Header onExit={logout} exitDisabled={Boolean(pendingCheckout) || showModal} />
-      <ShiftControl query={shiftQuery} locked={Boolean(pendingCheckout) || showModal} />
-      {showSales && !catalogReady && (
-        <div className="user-card">
-          {loading ? <p role="status">Cargando productos…</p>
-            : <div role="alert">{error} <button type="button" onClick={refetch}>Reintentar</button></div>}
-        </div>
-      )}
-      {showSales && catalogReady && <div className="user-card">
-        {backupMessage && <p role="status">{backupMessage}</p>}
-        {saleMessage && <p role="status">{saleMessage}</p>}
-        {saleError && <p role="alert">{saleError}</p>}
-        {pendingCheckout && !showModal && (
-          <button type="button" disabled={savingSale} onClick={() => submitCheckout(pendingCheckout)}>
-            {savingSale ? "Confirmando venta…" : "Reintentar venta pendiente"}
-          </button>
-        )}
-        {pricing && <p role="status">Calculando descuentos...</p>}
-        {pricingError && <p role="alert">{pricingError} <button onClick={retryPricing}>Reintentar</button></p>}
-        <div className="cashier-tools">
-          <form className="cashier-scan" onSubmit={handleBarcodeSubmit}>
-            <label htmlFor="cashier-barcode">Código de barras</label>
-            <input
-              id="cashier-barcode"
-              ref={scannerInput}
-              type="text"
-              autoComplete="off"
-              autoFocus={!pendingCheckout}
-              maxLength={32}
-              value={barcodeInput}
-              disabled={Boolean(pendingCheckout) || editingConsumable}
-              onChange={(event) => setBarcodeInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) handleBarcodeSubmit(event);
-              }}
-            />
-            <button type="submit" disabled={!barcodeInput.trim() || Boolean(pendingCheckout) || editingConsumable}>
-              Buscar código
-            </button>
-          </form>
-          <button type="button" onClick={() => openConsumable()} disabled={Boolean(pendingCheckout) || editingConsumable}>
-            Agregar consumible
-          </button>
-        </div>
-        {scanMessage && <p className="cashier-scan-message" role="status">{scanMessage}</p>}
-        {editingConsumable && (
-          <form className="cashier-consumable" onSubmit={handleAddConsumable} aria-labelledby="cashier-consumable-title">
-            <h2 id="cashier-consumable-title">Consumible</h2>
-            <p>Se agrega a esta venta y queda registrado en el historial.</p>
-            {consumableDraft.codigo_de_barras && <p>Código {consumableDraft.codigo_de_barras}</p>}
-            <div className="cashier-consumable-fields">
-              <label>
-                Nombre
-                <input
-                  ref={consumableNameInput}
-                  required
-                  maxLength={255}
-                  placeholder="Ej. Maní en bolsita"
-                  value={consumableDraft.nombre}
-                  onChange={(event) => setConsumableDraft({ ...consumableDraft, nombre: event.target.value })}
-                />
-              </label>
-              <label>
-                Cantidad
-                <input
-                  type="number" min="1" max="999999999" step="1" required
-                  value={consumableDraft.cantidad}
-                  onChange={(event) => setConsumableDraft({ ...consumableDraft, cantidad: event.target.value })}
-                />
-              </label>
-              <label>
-                Precio por unidad
-                <input
-                  type="number" min="0.01" max="99999999.99" step="0.01" required
-                  value={consumableDraft.precio_unitario}
-                  onChange={(event) => setConsumableDraft({ ...consumableDraft, precio_unitario: event.target.value })}
-                />
-              </label>
+    <div className="cashier-page">
+      <header className="cashier-header">
+        <div className="cashier-header-inner">
+          <div className="cashier-heading">
+            <span className="cashier-heading-icon" aria-hidden="true"><FiShoppingBag /></span>
+            <div>
+              <h1>Caja</h1>
+              {profile?.sucursal && <p>{profile.sucursal.localidad}</p>}
             </div>
-            {consumableError && <p role="alert">{consumableError}</p>}
-            <div className="cashier-consumable-actions">
-              <button type="button" onClick={closeConsumable}>Cancelar</button>
-              <button type="submit" disabled={Boolean(pendingCheckout)}>Agregar al carrito</button>
-            </div>
-          </form>
-        )}
-        <div className="search-container cashier-search">
-          <input
-            type="text"
-            placeholder="Buscar…"
-            value={searchTerm}
-            aria-label="Buscar productos"
-            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-          />
-          <select
-            className="search-select"
-            value={selectedCategory}
-            aria-label="Filtrar por categoría"
-            onChange={(e) => { setSelectedCategory(e.target.value); setCurrentPage(1); }}
-          >
-            <option value="">Todas las categorías</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.descripcion}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="cashier-catalog">
-        <table className="history-table cashier-table">
-          <thead className="history-table-encabezado">
-            <tr className="history-row-encabezado">
-              <th scope="col" className="history-column">Producto</th>
-              <th scope="col" className="history-column">Precio</th>
-              <th scope="col" className="history-column">Stock</th>
-              <th scope="col" className="history-column cashier-category">Categoría</th>
-              <th scope="col" className="history-column">Cantidad</th>
-            </tr>
-          </thead>
-          <tbody className="history-table-cuerpo">
-            {paginatedProducts.map((p) => {
-              const categoryObject = categories.find((c) => c.id === p.categoria);
-
-              const handleDecrement = () => {
-                setCart((prev) => {
-                  const current = cartQuantity(prev[p.id]);
-                  const next = current > 1 ? String(Number((current - 1).toFixed(3))) : "";
-                  return { ...prev, [p.id]: next };
-                });
-              };
-
-              return (
-                <tr
-                  key={p.id}
-                  className={cart[p.id] ? "history-row" : ""}
-                >
-                  <td className="history-cell">
-                    <div className="cashier-product">
-                      <span className="cashier-product-photo" aria-hidden="true">
-                        {/^https?:\/\//i.test(p.imagen_url ?? "") && (
-                          <img
-                            key={p.imagen_url}
-                            src={p.imagen_url}
-                            alt=""
-                            loading="lazy"
-                            onError={(event) => { event.currentTarget.hidden = true; }}
-                          />
-                        )}
-                      </span>
-                      <span>{p.descripcion}</span>
-                    </div>
-                  </td>
-                  <td className="history-cell">${p.precio}</td>
-                  <td className="history-cell">{formatStock(p)}</td>
-                  <td className="history-cell cashier-category">
-                    {categoryObject ? categoryObject.descripcion : "—"}
-                  </td>
-                  <td className="history-cell">
-                    <div className="qty-controls">
-                      <button
-                        className="decrement-btn"
-                        onClick={handleDecrement}
-                        disabled={Boolean(pendingCheckout) || p.stock <= 0 || !cart[p.id]}
-                      >
-                        -
-                      </button>
-
-                      <input
-                        id={`cashier-quantity-${p.id}`}
-                        type="text"
-                        inputMode={p.medida ? "decimal" : "numeric"}
-                        aria-label={`Cantidad de ${p.descripcion}${p.medida ? " en kg" : ""}`}
-                        disabled={Boolean(pendingCheckout) || p.stock <= 0}
-                        value={cart[p.id] ?? ""}
-                        onChange={(e) => handleQtyChange(p, e.target.value)}
-                      />
-
-                      <button
-                        className="increment-btn"
-                        onClick={() => incrementProduct(p)}
-                        disabled={Boolean(pendingCheckout) || p.stock <= 0}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {!paginatedProducts.length && (
-              <tr><td className="history-cell" colSpan={5}>No se encontraron productos.</td></tr>
-            )}
-          </tbody>
-        </table>
-        </div>
-        {paginatedProducts.some((product) => product.imagen_url?.startsWith("https://images.openfoodfacts.org/")) && (
-          <a className="cashier-photo-credit" href="https://world.openfoodfacts.org/"
-             target="_blank" rel="noreferrer">Fotos de Open Food Facts</a>
-        )}
-
-        <div className="pagination">
-          <button
-            onClick={() => setCurrentPage(Math.max(page - 1, 1))}
-            disabled={page === 1}
-          >
-            Anterior
-          </button>
-          <span>
-            Página {page} de {totalPages}
-          </span>
-          <button
-            onClick={() => setCurrentPage(Math.min(page + 1, totalPages))}
-            disabled={page === totalPages}
-          >
-            Siguiente
-          </button>
-        </div>
-
-        <CartModal
-          isOpen={showModal}
-          busy={savingSale || pricing || Boolean(pricingError)}
-          onClose={() => {
-            setCheckoutShiftId(null);
-            scannerInput.current?.focus();
-          }}
-          onConfirm={handleConfirmSale}
-          lines={cartLines}
-          onRemoveConsumable={(id) => setConsumables((previous) => previous.filter((item) => item.id !== id))}
-        />
-
-        <footer className="user-footer">
-          <div className="footer-summary">
-            <span>Total: ${grandTotal.toFixed(2)}</span>
           </div>
-          <div className="footer-buttons">
-            <button
-              className="refresh-btn"
-              onClick={refetch}
-            >
-              ⟳
-            </button>
-            {user.is_staff && <div className="backup-buttons">
-              <button className="export-btn" onClick={exportBackup}>
-                Exportar
+          <button
+            type="button"
+            className="cashier-button"
+            onClick={logout}
+            disabled={Boolean(pendingCheckout) || showModal}
+          >
+            <FiLogOut aria-hidden="true" /> Cerrar sesión
+          </button>
+        </div>
+      </header>
+
+      <main className="cashier-main">
+        <ShiftControl query={shiftQuery} locked={Boolean(pendingCheckout) || showModal} />
+        {showSales && !catalogReady && (
+          <section className="cashier-card cashier-loading">
+            {loading ? <p role="status">Cargando productos…</p>
+              : <div className="cashier-notice cashier-notice--error" role="alert">
+                {error}
+                <button type="button" className="cashier-button" onClick={refetch}>Reintentar</button>
+              </div>}
+          </section>
+        )}
+        {showSales && catalogReady && (
+          <section className="cashier-card" aria-labelledby="cashier-products-title">
+            <div className="cashier-scan-panel">
+              <form className="cashier-scan" onSubmit={handleBarcodeSubmit}>
+                <label htmlFor="cashier-barcode">Código de barras</label>
+                <div className="cashier-scan-entry">
+                  <div className="cashier-icon-field">
+                    <LuScanBarcode aria-hidden="true" />
+                    <input
+                      id="cashier-barcode"
+                      ref={scannerInput}
+                      type="text"
+                      autoComplete="off"
+                      autoFocus={!pendingCheckout}
+                      maxLength={32}
+                      placeholder="Escaneá o escribí el código"
+                      value={barcodeInput}
+                      disabled={Boolean(pendingCheckout) || editingConsumable}
+                      onChange={(event) => setBarcodeInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing) handleBarcodeSubmit(event);
+                      }}
+                    />
+                  </div>
+                  <button type="submit" className="cashier-button cashier-button--primary"
+                    disabled={!barcodeInput.trim() || Boolean(pendingCheckout) || editingConsumable}>
+                    Buscar código
+                  </button>
+                </div>
+              </form>
+              <button type="button" className="cashier-button" onClick={() => openConsumable()}
+                disabled={Boolean(pendingCheckout) || editingConsumable}>
+                <FiPlus aria-hidden="true" /> Agregar consumible
               </button>
-              <BackupImport className="import-btn" disabled={Boolean(pendingCheckout)} onImported={setBackupMessage} />
+            </div>
+
+            {backupMessage && <p className="cashier-notice" role="status">{backupMessage}</p>}
+            {saleMessage && <p className="cashier-notice cashier-notice--success" role="status">{saleMessage}</p>}
+            {saleError && <p className="cashier-notice cashier-notice--error" role="alert">{saleError}</p>}
+            {scanMessage && <p className="cashier-notice" role="status">{scanMessage}</p>}
+            {pendingCheckout && !showModal && (
+              <button type="button" className="cashier-button cashier-button--primary cashier-retry"
+                disabled={savingSale} onClick={() => submitCheckout(pendingCheckout)}>
+                {savingSale ? "Confirmando venta…" : "Reintentar venta pendiente"}
+              </button>
+            )}
+            {pricingError && <div className="cashier-notice cashier-notice--error" role="alert">
+              {pricingError}
+              <button type="button" className="cashier-button" onClick={retryPricing}>Reintentar</button>
             </div>}
-            <button
-              className="cart-btn-footer"
-              onClick={() => setCheckoutShiftId(activeShiftId)}
-              disabled={!activeShiftId || !hasCartProducts || pricing || savingSale || Boolean(pricingError) || Boolean(pendingCheckout) || editingConsumable}
-              title={!activeShiftId ? "Abrí un turno para cobrar" : !hasCartProducts ? "Carrito vacío" : "Abrir carrito"}
-            >
-              🛒 Ver Carrito {totalItems > 0 ? `(${totalItems})` : ""}
-            </button>
+
+            {editingConsumable && (
+              <form className="cashier-consumable" onSubmit={handleAddConsumable} aria-labelledby="cashier-consumable-title">
+                <h3 id="cashier-consumable-title">Agregar consumible</h3>
+                <p>Se agrega a esta venta y queda registrado en el historial.</p>
+                {consumableDraft.codigo_de_barras && <p>Código {consumableDraft.codigo_de_barras}</p>}
+                <div className="cashier-consumable-fields">
+                  <label>
+                    Nombre
+                    <input className="cashier-field"
+                      ref={consumableNameInput}
+                      required
+                      maxLength={255}
+                      placeholder="Ej. Maní en bolsita"
+                      value={consumableDraft.nombre}
+                      onChange={(event) => setConsumableDraft({ ...consumableDraft, nombre: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Cantidad
+                    <input className="cashier-field"
+                      type="number" min="1" max="999999999" step="1" required
+                      value={consumableDraft.cantidad}
+                      onChange={(event) => setConsumableDraft({ ...consumableDraft, cantidad: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Precio por unidad
+                    <input className="cashier-field"
+                      type="number" min="0.01" max="99999999.99" step="0.01" required
+                      value={consumableDraft.precio_unitario}
+                      onChange={(event) => setConsumableDraft({ ...consumableDraft, precio_unitario: event.target.value })}
+                    />
+                  </label>
+                </div>
+                {consumableError && <p className="cashier-notice cashier-notice--error" role="alert">{consumableError}</p>}
+                <div className="cashier-consumable-actions">
+                  <button type="button" className="cashier-button" onClick={closeConsumable}>Cancelar</button>
+                  <button type="submit" className="cashier-button cashier-button--primary" disabled={Boolean(pendingCheckout)}>
+                    Agregar al carrito
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="cashier-catalog-heading">
+              <div>
+                <h2 id="cashier-products-title">Productos</h2>
+                <p>{filteredProducts.length} {filteredProducts.length === 1 ? "producto" : "productos"}</p>
+              </div>
+              <div className="cashier-filters">
+                <div className="cashier-icon-field">
+                  <FiSearch aria-hidden="true" />
+                  <input
+                    type="search"
+                    placeholder="Buscar por nombre o código"
+                    value={searchTerm}
+                    aria-label="Buscar productos"
+                    onChange={(event) => { setSearchTerm(event.target.value); setCurrentPage(1); }}
+                  />
+                </div>
+                <select
+                  className="cashier-field"
+                  value={selectedCategory}
+                  aria-label="Filtrar por categoría"
+                  onChange={(event) => { setSelectedCategory(event.target.value); setCurrentPage(1); }}
+                >
+                  <option value="">Todas las categorías</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>{category.descripcion}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="cashier-catalog">
+              <table className="cashier-table" aria-labelledby="cashier-products-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Producto</th>
+                    <th scope="col" className="cashier-detail-column">Precio</th>
+                    <th scope="col" className="cashier-detail-column">Stock</th>
+                    <th scope="col" className="cashier-category">Categoría</th>
+                    <th scope="col" className="cashier-quantity-column">Cantidad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedProducts.map((product) => {
+                    const category = categories.find((item) => item.id === product.categoria);
+                    const quantity = cartQuantity(cart[product.id]);
+                    const soldOut = Number(product.stock) <= 0;
+                    const quantityLocked = Boolean(pendingCheckout) || soldOut;
+                    const price = formatCurrency(product.precio);
+                    const stockLabel = soldOut ? "Sin stock" : formatStock(product);
+
+                    function decrement() {
+                      setCart((previous) => {
+                        const current = cartQuantity(previous[product.id]);
+                        const next = current > 1 ? String(Number((current - 1).toFixed(3))) : "";
+                        return { ...previous, [product.id]: next };
+                      });
+                    }
+
+                    return (
+                      <tr key={product.id} className={quantity > 0 ? "cashier-row-selected" : undefined}>
+                        <th scope="row">
+                          <div className="cashier-product">
+                            <ProductPhoto url={product.es_consumible ? "" : product.imagen_url} />
+                            <div className="cashier-product-text">
+                              <span>{product.descripcion}</span>
+                              <span className="cashier-product-meta">
+                                {price} <span className={soldOut ? "cashier-stock-empty" : undefined}>· {stockLabel}</span>
+                              </span>
+                            </div>
+                          </div>
+                        </th>
+                        <td className="cashier-detail-column cashier-price">{price}</td>
+                        <td className="cashier-detail-column">
+                          <span className={soldOut ? "cashier-stock-empty" : undefined}>{stockLabel}</span>
+                        </td>
+                        <td className="cashier-category">{category?.descripcion || "—"}</td>
+                        <td className="cashier-quantity-column">
+                          <div className="cashier-quantity">
+                            <button type="button" className="decrement-btn"
+                              aria-label={`Disminuir cantidad de ${product.descripcion}`}
+                              onClick={decrement} disabled={quantityLocked || quantity <= 0}>
+                              <FiMinus aria-hidden="true" />
+                            </button>
+                            <input
+                              id={`cashier-quantity-${product.id}`}
+                              type="text"
+                              inputMode={product.medida ? "decimal" : "numeric"}
+                              aria-label={`Cantidad de ${product.descripcion}${product.medida ? " en kg" : ""}`}
+                              placeholder="0"
+                              disabled={quantityLocked}
+                              value={cart[product.id] ?? ""}
+                              onChange={(event) => handleQtyChange(product, event.target.value)}
+                            />
+                            <button type="button" className="increment-btn"
+                              aria-label={`Aumentar cantidad de ${product.descripcion}`}
+                              onClick={() => incrementProduct(product)}
+                              disabled={quantityLocked || quantity >= Number(product.stock)}>
+                              <FiPlus aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!paginatedProducts.length && (
+                    <tr><td className="cashier-empty" colSpan={5}>No se encontraron productos.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="cashier-catalog-footer">
+              {paginatedProducts.some((product) => product.imagen_url?.startsWith("https://images.openfoodfacts.org/")) && (
+                <a className="cashier-photo-credit" href="https://world.openfoodfacts.org/"
+                  target="_blank" rel="noreferrer">Fotos de Open Food Facts</a>
+              )}
+              {totalPages > 1 && (
+                <nav className="cashier-pagination" aria-label="Páginas de productos">
+                  <button type="button" className="cashier-button cashier-button--icon" aria-label="Página anterior"
+                    onClick={() => setCurrentPage(page - 1)} disabled={page === 1}>
+                    <FiChevronLeft aria-hidden="true" />
+                  </button>
+                  <span>Página {page} de {totalPages}</span>
+                  <button type="button" className="cashier-button cashier-button--icon" aria-label="Página siguiente"
+                    onClick={() => setCurrentPage(page + 1)} disabled={page === totalPages}>
+                    <FiChevronRight aria-hidden="true" />
+                  </button>
+                </nav>
+              )}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {showSales && catalogReady && (
+        <footer className="cashier-footer">
+          <div className="cashier-footer-inner">
+            <div className="cashier-footer-tools">
+              <button type="button" className="cashier-button cashier-button--icon"
+                aria-label="Actualizar productos" title="Actualizar productos" onClick={refetch} disabled={fetching}>
+                <FiRefreshCw aria-hidden="true" />
+              </button>
+              {user.is_staff && <>
+                <button type="button" className="cashier-button" onClick={exportBackup}>Exportar</button>
+                <BackupImport className="cashier-button" disabled={Boolean(pendingCheckout)} onImported={setBackupMessage} />
+              </>}
+            </div>
+            <div className="cashier-payment">
+              <div className="cashier-total">
+                <span>Total de la venta</span>
+                <strong role="status">{pricing ? "Calculando…" : formatCurrency(grandTotal)}</strong>
+              </div>
+              <button
+                type="button"
+                className="cashier-button cashier-button--primary cashier-cart-button"
+                onClick={() => setCheckoutShiftId(activeShiftId)}
+                disabled={!activeShiftId || !cartLineCount || pricing || savingSale || Boolean(pricingError) || Boolean(pendingCheckout) || editingConsumable}
+                title={!activeShiftId ? "Abrí un turno para cobrar" : !cartLineCount ? "Carrito vacío" : undefined}
+              >
+                <FiShoppingCart aria-hidden="true" /> Ver carrito {cartLineCount > 0 && <span className="cashier-cart-count">{cartLineCount}</span>}
+              </button>
+            </div>
           </div>
         </footer>
-      </div>}
+      )}
+
+      <CartModal
+        isOpen={showModal}
+        busy={savingSale}
+        pricing={pricing}
+        pricingError={pricingError}
+        onRetryPricing={retryPricing}
+        onClose={() => setCheckoutShiftId(null)}
+        onConfirm={handleConfirmSale}
+        lines={cartLines}
+        onRemoveConsumable={(id) => setConsumables((previous) => previous.filter((item) => item.id !== id))}
+      />
     </div>
   );
 }
