@@ -126,7 +126,7 @@
   font-weight: 600;
 }
 
-.checkout-consumable {
+.checkout-item-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -136,7 +136,7 @@
   font-size: 0.75rem;
 }
 
-.checkout-consumable button {
+.checkout-item-actions button {
   min-height: 30px;
   padding: 2px 6px;
   border: 0;
@@ -146,9 +146,17 @@
   font: inherit;
 }
 
-.checkout-consumable button:disabled {
+.checkout-item-actions button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.checkout-item-actions input {
+  width: 76px;
+  padding: 5px;
+  border: 1px solid #bfcde0;
+  border-radius: 5px;
+  font: inherit;
 }
 
 .checkout-empty,

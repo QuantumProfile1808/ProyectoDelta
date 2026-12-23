@@ -196,9 +196,15 @@ export default function User() {
   const { lines, loading: pricing, error: pricingError, refetch: retryPricing } = useAppliedDiscounts(selectedProducts);
 
   const cartLines = useMemo(() => [
-    ...lines.map((line) => {
-      const product = productList.find((item) => item.id === line.producto_id);
-      return { ...line, imagen_url: product?.imagen_url, medida: product?.medida };
+    ...selectedProducts.map((item) => {
+      const product = productList.find((product) => product.id === item.id);
+      const quote = lines.find((line) => line.producto_id === item.id && line.cantidad === item.cantidad);
+      // Keep the row and its controls mounted while the server reprices the edited cart.
+      return {
+        producto_id: item.id, producto_nombre: item.descripcion, cantidad: item.cantidad,
+        precio_unitario: item.precio, line_total: null, ...quote,
+        imagen_url: product?.imagen_url, medida: product?.medida, stock: product?.stock,
+      };
     }),
     ...consumables.map((item) => ({
       consumableId: item.id,
@@ -207,10 +213,21 @@ export default function User() {
       precio_unitario: Number(item.precio_unitario),
       line_total: Number((item.cantidad * Number(item.precio_unitario)).toFixed(2)),
     })),
-  ], [lines, consumables, productList]);
+  ], [selectedProducts, lines, consumables, productList]);
 
-  const grandTotal = cartLines.reduce((sum, line) => sum + line.line_total, 0);
+  const grandTotal = cartLines.reduce((sum, line) => sum + (line.line_total ?? 0), 0);
   const cartLineCount = selectedProducts.length + consumables.length;
+  const waitingForPrice = pricing || (!pricingError && cartLines.some((line) => line.line_total === null));
+
+  function updateCartQuantity(line, quantity) {
+    if (line.consumableId) {
+      setConsumables((previous) => quantity === 0
+        ? previous.filter((item) => item.id !== line.consumableId)
+        : previous.map((item) => item.id === line.consumableId ? { ...item, cantidad: quantity } : item));
+      return;
+    }
+    setCart((previous) => ({ ...previous, [line.producto_id]: quantity ? String(quantity) : "" }));
+  }
 
   const filteredProducts = productList.filter((p) => {
     const term = searchTerm.toLowerCase();
@@ -257,7 +274,8 @@ export default function User() {
       setCart({});
       setConsumables([]);
       setScanMessage("");
-      setSaleMessage(`Venta #${sale.id} registrada · ${formatCurrency(sale.total)}`);
+      setSaleMessage(sale.anulada ? `Venta #${sale.id} ya anulada.`
+        : `Venta #${sale.id} registrada · ${formatCurrency(sale.total)}`);
     } catch (error) {
       if ([400, 403, 404, 409].includes(error.status)) {
         sessionStorage.removeItem(pendingStorageKey);
@@ -278,7 +296,7 @@ export default function User() {
   }
 
   function handleConfirmSale({ paymentMethod }) {
-    if (pendingCheckout || pricing || pricingError || !cartLines.length) return;
+    if (pendingCheckout || waitingForPrice || pricingError || !cartLines.length) return;
     // Keep the cart tied to the shift shown when checkout was opened.
     if (checkoutShiftId !== activeShiftId) {
       setCheckoutShiftId(null);
@@ -575,13 +593,13 @@ export default function User() {
             <div className="cashier-payment">
               <div className="cashier-total">
                 <span>Total de la venta</span>
-                <strong role="status">{pricing ? "Calculando…" : formatCurrency(grandTotal)}</strong>
+                <strong role="status">{waitingForPrice ? "Calculando…" : pricingError ? "—" : formatCurrency(grandTotal)}</strong>
               </div>
               <button
                 type="button"
                 className="cashier-button cashier-button--primary cashier-cart-button"
                 onClick={() => setCheckoutShiftId(activeShiftId)}
-                disabled={!activeShiftId || !cartLineCount || pricing || savingSale || Boolean(pricingError) || Boolean(pendingCheckout) || editingConsumable}
+                disabled={!activeShiftId || !cartLineCount || waitingForPrice || savingSale || Boolean(pricingError) || Boolean(pendingCheckout) || editingConsumable}
                 title={!activeShiftId ? "Abrí un turno para cobrar" : !cartLineCount ? "Carrito vacío" : undefined}
               >
                 <FiShoppingCart aria-hidden="true" /> Ver carrito {cartLineCount > 0 && <span className="cashier-cart-count">{cartLineCount}</span>}
@@ -594,13 +612,13 @@ export default function User() {
       <CartModal
         isOpen={showModal}
         busy={savingSale}
-        pricing={pricing}
+        pricing={waitingForPrice}
         pricingError={pricingError}
         onRetryPricing={retryPricing}
         onClose={() => setCheckoutShiftId(null)}
         onConfirm={handleConfirmSale}
         lines={cartLines}
-        onRemoveConsumable={(id) => setConsumables((previous) => previous.filter((item) => item.id !== id))}
+        onChangeQuantity={updateCartQuantity}
       />
     </div>
   );

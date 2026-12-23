@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from .models import Categoria, Descuento, Movimiento, Perfil, Permiso, Producto, Sucursal, Turno, Venta
 from .permissions import IsStaffOrReadOnly, request_branch_id
 from .serializers import (
+    AnularVentaSerializer,
     CartPricingSerializer,
     CategoriaSerializer,
     CheckoutSerializer,
@@ -254,7 +255,7 @@ class MovimientoViewSet(viewsets.ModelViewSet):
     serializer_class = MovimientoSerializer
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().select_related("venta")
         branch_id = request_branch_id(self.request)
         return queryset.filter(producto__sucursal_id=branch_id) if branch_id else queryset
 
@@ -269,7 +270,7 @@ class MovimientoViewSet(viewsets.ModelViewSet):
         tipo = request.query_params.get('tipo')
 
         movimientos_qs = self.get_queryset()
-        if tipo in ('entrada', 'salida'):
+        if tipo in ('entrada', 'salida', 'anulacion'):
             movimientos_qs = movimientos_qs.filter(tipo_de_movimiento=tipo)
 
         if sucursal_id:
@@ -292,7 +293,7 @@ class MovimientoViewSet(viewsets.ModelViewSet):
         if not sucursal_id and not request.user.is_staff:
             return Response({"error": "Debe enviar ?sucursal="}, status=400)
 
-        queryset = self.get_queryset().filter(tipo_de_movimiento="salida")
+        queryset = self.get_queryset().filter(tipo_de_movimiento="salida", venta__anulada_en__isnull=True)
         if sucursal_id:
             queryset = queryset.filter(producto__sucursal_id=sucursal_id)
 
@@ -311,7 +312,10 @@ class MovimientoViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(queryset, many=True)
         movimientos = serializer.data
 
-        total_ventas = sum(item['subtotal'] for item in movimientos)
+        total_ventas = sum(
+            item["subtotal"] for item in movimientos
+            if item["tipo_de_movimiento"] == "salida" and not item["venta_anulada"]
+        )
 
         movimientos.append({
             'id': None,
@@ -336,6 +340,8 @@ class MovimientoViewSet(viewsets.ModelViewSet):
         # The movement API accepts floats. Convert through text for decimal stock arithmetic.
         cantidad = Decimal(str(serializer.validated_data['cantidad']))
         tipo = serializer.validated_data.get('tipo_de_movimiento')
+        if tipo == "anulacion":
+            raise ValidationError("Registrá la reversión desde la venta original.")
 
         # Paid sales go through checkout so they always reach the shift ledger.
         if tipo == 'salida' and serializer.validated_data.get("metodo_de_pago"):
@@ -363,6 +369,8 @@ class MovimientoViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         if serializer.instance.venta_id:
             raise ValidationError("Este movimiento pertenece a una venta registrada.")
+        if serializer.validated_data.get("tipo_de_movimiento") == "anulacion":
+            raise ValidationError("Registrá la reversión desde la venta original.")
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):
@@ -422,6 +430,14 @@ class TurnoPagination(PageNumberPagination):
     page_size = 20
 
 
+def sale_details(sales):
+    # The sale detail shows the original items. Reversals appear in movement history.
+    items = Movimiento.objects.filter(tipo_de_movimiento="salida").select_related("producto").order_by("pk")
+    return sales.select_related("usuario", "anulada_por").prefetch_related(
+        Prefetch("movimientos", queryset=items),
+    )
+
+
 class TurnoViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAdminUser]
     serializer_class = TurnoSerializer
@@ -434,21 +450,21 @@ class TurnoViewSet(viewsets.ReadOnlyModelViewSet):
         if branch_id is not None:
             shifts = shifts.filter(sucursal_id=branch_id)
         # Aggregate sale totals once per payment method, regardless of the number of items in each sale.
+        active_sales = Q(ventas__anulada_en__isnull=True)
         payment_totals = {
-            f"total_{method}": Sum("ventas__total", filter=Q(ventas__metodo_de_pago=method), default=Decimal("0.00"))
+            f"total_{method}": Sum(
+                "ventas__total", filter=active_sales & Q(ventas__metodo_de_pago=method), default=Decimal("0.00"),
+            )
             for method, _ in Venta.METODO_PAGO_CHOICES
         }
         return shifts.annotate(
-            **payment_totals, total_ventas=Sum("ventas__total", default=Decimal("0.00")),
-            cantidad_ventas=Count("ventas"),
+            **payment_totals, total_ventas=Sum("ventas__total", filter=active_sales, default=Decimal("0.00")),
+            cantidad_ventas=Count("ventas", filter=active_sales),
         ).order_by("-fecha_inicio", "-pk")
 
     def retrieve(self, request, *args, **kwargs):
         shift = self.get_object()
-        movements = Movimiento.objects.select_related("producto").order_by("pk")
-        sales = shift.ventas.select_related("usuario").prefetch_related(
-            Prefetch("movimientos", queryset=movements),
-        ).order_by("fecha_hora", "pk")
+        sales = sale_details(shift.ventas.all()).order_by("fecha_hora", "pk")
         return Response({**self.get_serializer(shift).data, "ventas": TurnoVentaSerializer(sales, many=True).data})
 
     def cashier_branch_id(self, request):
@@ -503,6 +519,96 @@ class TurnoViewSet(viewsets.ReadOnlyModelViewSet):
             shift.efectivo_esperado = shift.efectivo_inicial + round_currency(shift.total_efectivo)
             shift.save(update_fields=["fecha_fin", "cerrado_por", "efectivo_contado", "efectivo_esperado"])
         return Response(self.get_serializer(shift).data)
+
+
+class VentaViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = TurnoVentaSerializer
+    pagination_class = TurnoPagination
+    lookup_value_regex = r"\d+"
+
+    def get_queryset(self):
+        sales = Venta.objects.all()
+        branch_id = request_branch_id(self.request)
+        if branch_id is not None:
+            sales = sales.filter(sucursal_id=branch_id)
+        if not self.request.user.is_staff:
+            sales = sales.filter(usuario=self.request.user)
+        return sales
+
+    @action(detail=False, methods=["get"], url_path="mi-turno")
+    def mi_turno(self, request):
+        sales = self.get_queryset().filter(
+            usuario=request.user, turno__isnull=False, turno__fecha_fin__isnull=True,
+        )
+        # Staff uses the same assigned drawer when working from the cashier screen.
+        if request.user.is_staff:
+            branch_id = Perfil.objects.filter(user=request.user).values_list("sucursal_id", flat=True).first()
+            sales = sales.filter(sucursal_id=branch_id)
+        page = self.paginate_queryset(sale_details(sales).order_by("-fecha_hora", "-pk"))
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+    @action(detail=True, methods=["post"])
+    def anular(self, request, pk=None):
+        reason = AnularVentaSerializer(data=request.data)
+        reason.is_valid(raise_exception=True)
+        sales = self.get_queryset().filter(pk=pk)
+
+        with transaction.atomic():
+            # Lock the sale with the first write, including on SQLite. Retries cannot restore stock twice.
+            if not sales.update(anulada_en=F("anulada_en")):
+                raise NotFound("No se encontró la venta.")
+            sale = sales.get()
+            if sale.anulada_en is None:
+                self.reverse_sale(sale, reason.validated_data["motivo"])
+            return Response(self.get_serializer(sale_details(sales).get()).data)
+
+    def reverse_sale(self, sale, reason):
+        if sale.turno_id is None:
+            raise ValidationError("La venta se registró sin turno.")
+
+        items = list(sale.movimientos.filter(tipo_de_movimiento="salida").order_by("pk"))
+        expected_lines = len(sale.solicitud.get("items", [])) + len(sale.solicitud.get("consumibles", []))
+        if not items or len(items) != expected_lines:
+            raise ValidationError("Faltan movimientos de la venta original.")
+
+        # Lock products in the same order as checkout, then lock the shared drawer before checking its status.
+        products = {
+            product.pk: product for product in Producto.objects.select_for_update().filter(
+                pk__in=[item.producto_id for item in items],
+            ).order_by("pk")
+        }
+        shift = Turno.objects.select_for_update().get(pk=sale.turno_id)
+        if shift.fecha_fin is not None:
+            raise ValidationError("Solo se puede anular una venta de un turno abierto.")
+
+        cancelled_at = timezone.localtime()
+        reversals = []
+        restocked = {}
+        for item in items:
+            product = products[item.producto_id]
+            if not product.es_consumible:
+                if product.sucursal_id != shift.sucursal_id:
+                    raise ValidationError("Un producto de la venta cambió de sucursal.")
+                product.stock += Decimal(str(item.cantidad))
+                if product.stock >= Decimal("10000000000"):
+                    raise ValidationError("La reposición supera el stock máximo permitido.")
+                restocked[product.pk] = product
+
+            reversals.append(Movimiento(
+                producto=product, usuario=self.request.user, venta=sale,
+                fecha=cancelled_at.date(), hora=cancelled_at.time(),
+                tipo_de_movimiento="anulacion", metodo_de_pago=sale.metodo_de_pago,
+                cantidad=item.cantidad, total=-item.total, precio_venta=item.precio_venta,
+                descripcion=f"Anulación de venta #{sale.pk} · {reason}",
+            ))
+
+        Producto.objects.bulk_update(restocked.values(), ["stock"])
+        Movimiento.objects.bulk_create(reversals)
+        sale.anulada_en = cancelled_at
+        sale.anulada_por = self.request.user
+        sale.motivo_anulacion = reason
+        sale.save(update_fields=["anulada_en", "anulada_por", "motivo_anulacion"])
 
 
 class CheckoutView(APIView):
@@ -647,7 +753,10 @@ class CheckoutView(APIView):
                     {"detail": "La clave de venta corresponde a otra operación."},
                     status=status.HTTP_409_CONFLICT,
                 )
-            return Response({"id": sale.pk, "total": str(sale.total)})
+            result = {"id": sale.pk, "total": str(sale.total)}
+            if sale.anulada_en is not None:
+                result["anulada"] = True
+            return Response(result)
 
         return Response({"id": sale.pk, "total": str(sale.total)}, status=status.HTTP_201_CREATED)
 

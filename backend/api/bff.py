@@ -126,7 +126,7 @@ def _stock_alerts(branch_id=None):
 
 def _movements_queryset():
     return Movimiento.objects.select_related(
-        "producto__sucursal", "usuario"
+        "producto__sucursal", "usuario", "venta"
     ).prefetch_related(
         Prefetch(
             "producto__descuentos",
@@ -139,6 +139,7 @@ def _movements_queryset():
 def _sales_queryset(start_date, end_date, branch_id=None):
     queryset = _movements_queryset().filter(
         tipo_de_movimiento="salida",
+        venta__anulada_en__isnull=True,
         fecha__gte=start_date,
         fecha__lte=end_date,
     )
@@ -207,9 +208,10 @@ def dashboard(request):
     movement_counts = movements.aggregate(
         entrada=Count("pk", filter=Q(tipo_de_movimiento="entrada")),
         salida=Count("pk", filter=Q(tipo_de_movimiento="salida")),
+        anulacion=Count("pk", filter=Q(tipo_de_movimiento="anulacion")),
         total=Count("pk"),
     )
-    movement_counts["otro"] = movement_counts.pop("total") - movement_counts["entrada"] - movement_counts["salida"]
+    movement_counts["otro"] = movement_counts.pop("total") - sum(movement_counts.values())
     latest_movements = movements.order_by("-fecha", "-hora", "-id")[:3]
 
     today_sales = _sales_queryset(today, today, branch_id)

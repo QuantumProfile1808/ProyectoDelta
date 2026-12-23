@@ -5,6 +5,7 @@ import { getErrorMessage } from "../../../../../api/client";
 import { useAuth } from "../../../../../AuthContext";
 import ShiftDialog, { ShiftCashForm } from "../../../../../components/ShiftDialog";
 import { formatCurrency } from "../../../../../utils/payments";
+import CashierSales from "./CashierSales";
 
 export default function ShiftControl({ query, locked }) {
   const dispatch = useDispatch();
@@ -52,12 +53,15 @@ export default function ShiftControl({ query, locked }) {
       {shift && (
         <div className="cashier-shift-bar">
           <span>Turno #{shift.id} abierto</span>
-          <button type="button" className="cashier-shift-secondary" disabled={busy} onClick={() => {
-            setError(null);
-            setClosingId(shift.id);
-          }}>
-            Cerrar turno
-          </button>
+          <div className="cashier-shift-tools">
+            <CashierSales key={shift.id} shiftId={shift.id} disabled={busy} />
+            <button type="button" className="cashier-shift-secondary" disabled={busy} onClick={() => {
+              setError(null);
+              setClosingId(shift.id);
+            }}>
+              Cerrar turno
+            </button>
+          </div>
         </div>
       )}
       {closedShift && !shift && (

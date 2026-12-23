@@ -15,7 +15,7 @@ const PAYMENT_ICONS = {
 const quantityFormat = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 3 });
 
 export default function CartModal({
-  isOpen, onClose, onConfirm, onRemoveConsumable, lines, busy = false,
+  isOpen, onClose, onConfirm, onChangeQuantity, lines, busy = false,
   pricing, pricingError, onRetryPricing,
 }) {
   const dialog = useRef(null);
@@ -24,6 +24,7 @@ export default function CartModal({
   const cashResultId = useId();
   const [paymentMethod, setPaymentMethod] = useState("transferencia");
   const [receivedAmount, setReceivedAmount] = useState("");
+  const [quantityEdit, setQuantityEdit] = useState(null);
 
   useEffect(() => {
     const modal = dialog.current;
@@ -32,6 +33,7 @@ export default function CartModal({
       if (modal.open) modal.close();
       setPaymentMethod("transferencia");
       setReceivedAmount("");
+      setQuantityEdit(null);
     }
   }, [isOpen]);
 
@@ -47,7 +49,7 @@ export default function CartModal({
   const cashMessage = amountText && !validAmount ? "Ingresá un importe válido, con hasta dos decimales."
     : missingCash ? `Faltan ${formatCurrency(-changeCents / 100)}.` : "";
   const pricesReady = !pricing && !pricingError;
-  const canConfirm = Boolean(lines.length) && !busy && pricesReady
+  const canConfirm = Boolean(lines.length) && !quantityEdit && !busy && pricesReady
     && (!isCash || (receivedCents !== null && changeCents >= 0));
 
   function confirmSale(event) {
@@ -57,6 +59,21 @@ export default function CartModal({
 
   function close() {
     if (!busy) onClose();
+  }
+
+  function applyQuantity(item) {
+    const text = quantityEdit.value.trim().replace(",", ".");
+    const format = item.medida ? /^\d*\.?\d{0,3}$/ : /^\d+$/;
+    const value = Number(text);
+    const limit = Math.min(Number(item.stock ?? 999999999), 999999999.999);
+    if (!format.test(text) || value <= 0 || value > limit || (item.consumableId && value * item.precio_unitario >= 100000000)) {
+      setQuantityEdit({ ...quantityEdit, error: item.medida
+        ? "Ingresá un peso válido y dentro del stock disponible."
+        : "Ingresá una cantidad entera dentro del límite disponible." });
+      return;
+    }
+    onChangeQuantity(item, value);
+    setQuantityEdit(null);
   }
 
   return (
@@ -83,30 +100,46 @@ export default function CartModal({
           <div className="checkout-content">
             <section className="checkout-order" aria-label="Productos de la venta">
               <ul className="checkout-items">
-                {lines.map((item) => (
-                  <li key={item.consumableId ?? item.producto_id} className="checkout-item">
-                    <ProductPhoto url={item.consumableId ? "" : item.imagen_url} />
-                    <div className="checkout-item-info">
-                      <strong>{item.producto_nombre}</strong>
-                      <p>{quantityFormat.format(item.cantidad)}{item.medida ? " kg" : ""} × {formatCurrency(item.precio_unitario)}</p>
-                      {item.promocion?.nombre && (
-                        <span className="checkout-promotion">
-                          {item.promocion.nombre} · {formatCurrency(-item.descuento_unitario * item.cantidad)}
-                        </span>
-                      )}
-                      {item.consumableId && (
-                        <div className="checkout-consumable">
-                          <span>Consumible</span>
-                          <button type="button" disabled={busy} aria-label={`Quitar ${item.producto_nombre}`}
-                            onClick={() => onRemoveConsumable(item.consumableId)}>
-                            Quitar
-                          </button>
+                {lines.map((item) => {
+                  const key = item.consumableId ?? item.producto_id;
+                  return (
+                    <li key={key} className="checkout-item">
+                      <ProductPhoto url={item.consumableId ? "" : item.imagen_url} />
+                      <div className="checkout-item-info">
+                        <strong>{item.producto_nombre}</strong>
+                        <p>{quantityFormat.format(item.cantidad)}{item.medida ? " kg" : ""} × {formatCurrency(item.precio_unitario)}</p>
+                        {item.promocion?.nombre && (
+                          <span className="checkout-promotion">
+                            {item.promocion.nombre} · {formatCurrency(-item.descuento_unitario * item.cantidad)}
+                          </span>
+                        )}
+                        <div className="checkout-item-actions">
+                          {item.consumableId && <span>Consumible</span>}
+                          {quantityEdit?.key === key ? <>
+                            <input type="text" inputMode={item.medida ? "decimal" : "numeric"}
+                              autoFocus aria-label={`Cantidad de ${item.producto_nombre}`}
+                              value={quantityEdit.value}
+                              onChange={(event) => setQuantityEdit({ key, value: event.target.value })}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") { event.preventDefault(); applyQuantity(item); }
+                              }} />
+                            <button type="button" onClick={() => applyQuantity(item)}>Aplicar</button>
+                            <button type="button" onClick={() => setQuantityEdit(null)}>Cancelar</button>
+                            {quantityEdit.error && <p className="checkout-error" role="alert">{quantityEdit.error}</p>}
+                          </> : <>
+                            <button type="button" disabled={busy || Boolean(quantityEdit)}
+                              aria-label={`Editar cantidad de ${item.producto_nombre}`}
+                              onClick={() => setQuantityEdit({ key, value: String(item.cantidad) })}>Editar cantidad</button>
+                            <button type="button" disabled={busy || Boolean(quantityEdit)}
+                              aria-label={`Quitar ${item.producto_nombre}`}
+                              onClick={() => onChangeQuantity(item, 0)}>Quitar</button>
+                          </>}
                         </div>
-                      )}
-                    </div>
-                    <strong className="checkout-line-total">{formatCurrency(item.line_total)}</strong>
-                  </li>
-                ))}
+                      </div>
+                      <strong className="checkout-line-total">{formatCurrency(item.line_total)}</strong>
+                    </li>
+                  );
+                })}
               </ul>
               {!lines.length && <p className="checkout-empty">{pricing ? "Calculando productos…" : "El carrito está vacío."}</p>}
               {totalDiscount > 0 && <p className="checkout-discount">

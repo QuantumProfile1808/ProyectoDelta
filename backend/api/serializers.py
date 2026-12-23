@@ -82,6 +82,7 @@ class MovimientoSerializer(serializers.ModelSerializer):
     descuentos_aplicados = serializers.SerializerMethodField()
     es_consumible = serializers.BooleanField(source="producto.es_consumible", read_only=True)
     codigo_de_barras = serializers.CharField(source="producto.codigo_de_barras", read_only=True)
+    venta_anulada = serializers.SerializerMethodField()
     total = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
 
     class Meta:
@@ -91,7 +92,7 @@ class MovimientoSerializer(serializers.ModelSerializer):
             'usuario', 'usuario_nombre', 'fecha', 'hora',
             'tipo_de_movimiento', 'metodo_de_pago', 'cantidad',
             'descripcion', 'subtotal', 'descuentos_aplicados', 'total', 'sucursal', 'venta',
-            'es_consumible', 'codigo_de_barras'
+            'es_consumible', 'codigo_de_barras', 'venta_anulada'
         ]
         read_only_fields = ['venta']
         extra_kwargs = {
@@ -113,6 +114,9 @@ class MovimientoSerializer(serializers.ModelSerializer):
 
     def get_subtotal(self, obj):
         return float(obj.total or 0)
+
+    def get_venta_anulada(self, obj):
+        return bool(obj.venta_id and obj.venta.anulada_en)
 
     def get_sucursal(self, obj):
         if not obj.producto or not obj.producto.sucursal:
@@ -272,11 +276,19 @@ class TurnoMovimientoSerializer(serializers.ModelSerializer):
 
 class TurnoVentaSerializer(serializers.ModelSerializer):
     usuario = serializers.StringRelatedField()
+    anulada_por = serializers.StringRelatedField()
     movimientos = TurnoMovimientoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Venta
-        fields = ["id", "fecha_hora", "usuario", "metodo_de_pago", "total", "movimientos"]
+        fields = [
+            "id", "fecha_hora", "usuario", "metodo_de_pago", "total", "movimientos",
+            "anulada_en", "anulada_por", "motivo_anulacion",
+        ]
+
+
+class AnularVentaSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=255)
 
 
 class ProductoDescuentoReadSerializer(serializers.ModelSerializer):

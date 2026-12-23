@@ -132,6 +132,74 @@ class CheckoutAndBackupTests(APITestCase):
         listing = self.client.get(reverse("turno-list"), {"sucursal": self.branch.pk})
         self.assertEqual([row["id"] for row in listing.data["results"]], [self.shift.pk])
 
+    def test_cancellation_restores_stock_once_and_reconciles_cash(self):
+        data = self.checkout_body()
+        data["consumibles"] = [{"nombre": "Sueltos", "cantidad": 2, "precio_unitario": "1.25"}]
+        data["total_esperado"] = "182.50"
+        sale_id = self.confirm(data).data["id"]
+        url = reverse("venta-anular", args=[sale_id])
+        self.assertEqual(self.client.post(url, {"motivo": "  "}, format="json").status_code, 400)
+
+        colleague = User.objects.create_user("colega")
+        Perfil.objects.create(user=colleague, sucursal=self.branch)
+        self.client.force_authenticate(user=colleague)
+        self.assertEqual(self.client.get(reverse("venta-mi-turno")).data["count"], 0)
+        self.assertEqual(self.client.post(url, {"motivo": "Error"}, format="json").status_code, 404)
+
+        self.client.force_authenticate(user=self.cashier)
+        listed = self.client.get(reverse("venta-mi-turno"))
+        self.assertEqual(listed.data["results"][0]["id"], sale_id)
+        cancelled = self.client.post(url, {"motivo": "Cliente devolvió el pedido"}, format="json")
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+        self.assertEqual(cancelled.data["anulada_por"], "caja")
+        retry = self.client.post(url, {"motivo": "Reintento"}, format="json")
+        self.assertEqual(retry.data, cancelled.data)
+        self.assertTrue(self.confirm(data).data["anulada"])
+        self.weight.refresh_from_db()
+        self.unit.refresh_from_db()
+        self.assertEqual(self.weight.stock, Decimal("2.000"))
+        self.assertEqual(self.unit.stock, Decimal("3.000"))
+        self.assertEqual(Producto.objects.get(es_consumible=True).stock, Decimal("0"))
+        reversals = Movimiento.objects.filter(venta_id=sale_id, tipo_de_movimiento="anulacion")
+        self.assertEqual(reversals.count(), 3)
+        self.assertEqual(sum(reversals.values_list("total", flat=True)), Decimal("-182.50"))
+
+        close_url = reverse("turno-cerrar", args=[self.shift.pk])
+        closed = self.client.post(close_url, {"efectivo": "50.35"}, format="json")
+        self.assertEqual(closed.data["efectivo_esperado"], "50.35")
+        self.assertEqual(closed.data["diferencia"], "0.00")
+        self.assertEqual(closed.data["total_por_medio"]["efectivo"], "0.00")
+        self.assertEqual(closed.data["cantidad_ventas"], 0)
+
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(self.client.get(reverse("movimiento-resumen")).data, [])
+        self.assertEqual(self.client.get(reverse("bff-dashboard")).data["movimientos_por_tipo"]["anulacion"], 3)
+        shift = self.client.get(reverse("turno-detail", args=[self.shift.pk]))
+        self.assertEqual(len(shift.data["ventas"][0]["movimientos"]), 3)
+        backup = self.client.get(reverse("backup-export")).content
+        restored = self.upload("backup-import", backup)
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.assertEqual(Venta.objects.get(pk=sale_id).anulada_por, self.cashier)
+        self.assertEqual(reversals.count(), 3)
+
+    def test_admin_can_cancel_transfer_but_not_after_closing(self):
+        transfer = {**self.checkout_body(), "metodo_de_pago": "transferencia"}
+        transfer_id = self.confirm(transfer).data["id"]
+        cash_id = self.confirm(self.checkout_body()).data["id"]
+        self.client.force_authenticate(user=self.admin)
+        cancelled = self.client.post(reverse("venta-anular", args=[transfer_id]), {"motivo": "Duplicada"}, format="json")
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+
+        self.client.force_authenticate(user=self.cashier)
+        closed = self.client.post(reverse("turno-cerrar", args=[self.shift.pk]), {"efectivo": "230.35"}, format="json")
+        self.assertEqual(closed.data["efectivo_esperado"], "230.35")
+        self.assertEqual(closed.data["total_por_medio"]["transferencia"], "0.00")
+        self.assertEqual(closed.data["cantidad_ventas"], 1)
+        self.client.force_authenticate(user=self.admin)
+        rejected = self.client.post(reverse("venta-anular", args=[cash_id]), {"motivo": "Tarde"}, format="json")
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIsNone(Venta.objects.get(pk=cash_id).anulada_en)
+
     def test_failure_writing_movements_rolls_back_sale_and_stock(self):
         # Force the movement insert to fail after the stock update.
         with patch.object(Movimiento.objects, "bulk_create", side_effect=IntegrityError):

@@ -10,6 +10,7 @@ import { formatStock } from "../../../../utils/stock";
 const MOVEMENT_TYPES = [
   { type: "salida", label: "Salidas", color: "#3b82f6" },
   { type: "entrada", label: "Entradas", color: "#10b981" },
+  { type: "anulacion", label: "Anulaciones", color: "#a855f7" },
   { type: "otro", label: "Otros movimientos", color: "#f59e0b" },
 ];
 

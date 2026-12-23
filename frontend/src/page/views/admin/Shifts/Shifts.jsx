@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useGetBranchesQuery, useGetShiftQuery, useGetShiftsQuery } from "../../../../api/bffApi";
 import { getErrorMessage } from "../../../../api/client";
+import SaleCancellationDialog from "../../../../components/SaleCancellationDialog";
 import { formatCurrency, PAYMENT_LABELS } from "../../../../utils/payments";
 import "./Shifts.css";
 
@@ -105,6 +106,8 @@ export function ShiftDetail() {
   const { id } = useParams();
   const query = useGetShiftQuery(id, polling);
   const shift = query.currentData;
+  const [saleToCancel, setSaleToCancel] = useState(null);
+  const [cancelledId, setCancelledId] = useState(null);
 
   return (
     <section className="table-container shifts">
@@ -129,6 +132,7 @@ export function ShiftDetail() {
             <div><dt>Diferencia de caja</dt><dd>{differenceLabel(shift.diferencia)}</dd></div>
           </dl>
           <h2>Ventas del turno</h2>
+          {cancelledId && <p role="status">Venta #{cancelledId} anulada.</p>}
           <dl className="shift-summary">
             <div><dt>Total vendido ({shift.cantidad_ventas})</dt><dd>{formatCurrency(shift.total_ventas)}</dd></div>
             {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
@@ -145,6 +149,7 @@ export function ShiftDetail() {
                   <th scope="col">Productos</th>
                   <th scope="col">Medio de pago</th>
                   <th scope="col">Total</th>
+                  <th scope="col">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -160,14 +165,28 @@ export function ShiftDetail() {
                     </ul></td>
                     <td>{PAYMENT_LABELS[sale.metodo_de_pago] || sale.metodo_de_pago}</td>
                     <td>{formatCurrency(sale.total)}</td>
+                    <td>{sale.anulada_en || sale.id === cancelledId ? <>
+                      <strong>Anulada</strong>
+                      {sale.anulada_en && <small>
+                        {dateTime.format(new Date(sale.anulada_en))} · {sale.anulada_por || "—"}<br />
+                        {sale.motivo_anulacion}
+                      </small>}
+                    </> : shift.fecha_fin ? "Cobrada" : (
+                      <button type="button" className="cashier-shift-secondary" onClick={() => setSaleToCancel(sale)}>Anular</button>
+                    )}</td>
                   </tr>
                 ))}
-                {!shift.ventas.length && <tr><td colSpan={6}>Este turno todavía no tiene ventas.</td></tr>}
+                {!shift.ventas.length && <tr><td colSpan={7}>Este turno todavía no tiene ventas.</td></tr>}
               </tbody>
             </table>
           </div>
         </>
       )}
+      {saleToCancel && <SaleCancellationDialog
+        sale={saleToCancel}
+        onClose={() => setSaleToCancel(null)}
+        onCancelled={() => { setCancelledId(saleToCancel.id); setSaleToCancel(null); }}
+      />}
     </section>
   );
 }

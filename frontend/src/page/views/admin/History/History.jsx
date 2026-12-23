@@ -1,8 +1,15 @@
 import "./History.css";
-import React, { useState } from "react";
+import { useState } from "react";
 
 import useHistory from "../../../hooks/useHistory";
 import { useResponsiveItemsPerPage } from "../../../hooks/useUserPageSize";
+import { formatCurrency } from "../../../../utils/payments";
+
+const movementLabels = {
+  entrada: "Entrada",
+  salida: "Salida",
+  anulacion: "Anulación",
+};
 
 export const History = () => {
   const { movements, loading } = useHistory();
@@ -60,6 +67,7 @@ export const History = () => {
           <option value="">Todos los tipos</option>
           <option value="entrada">Entrada</option>
           <option value="salida">Salida</option>
+          <option value="anulacion">Anulación</option>
         </select>
         <select
           value={searchUser}
@@ -131,7 +139,10 @@ export const History = () => {
                 >
                   <td className="history-cell">{m.fecha}</td>
                   <td className="history-cell">{m.hora}</td>
-                  <td className="history-cell">{m.tipo_de_movimiento}</td>
+                  <td className="history-cell">
+                    {movementLabels[m.tipo_de_movimiento] ?? m.tipo_de_movimiento}
+                    {m.venta_anulada && m.tipo_de_movimiento === "salida" && " · Venta anulada"}
+                  </td>
                   <td className="history-cell">{m.sucursal ? m.sucursal.localidad : (m.producto && m.producto.sucursal ? m.producto.sucursal.localidad : '')}</td>
                   <td
                     className="history-cell history-product"
@@ -145,7 +156,7 @@ export const History = () => {
                     {" "}
                     {m.tipo_de_movimiento === "entrada"
                       ? "-"
-                      : `$${Number(m.subtotal).toFixed(2)}`}{" "}
+                      : formatCurrency(m.subtotal)}{" "}
                   </td>
                   <td className="history-cell">{m.descripcion}</td>
                 </tr>
@@ -174,7 +185,7 @@ export const History = () => {
                 ID del movimiento: <b>{selected.id}</b>
               </div>
               <div>
-                Producto vendido: <b>{selected.producto_nombre}</b>
+                Producto: <b>{selected.producto_nombre}</b>
               </div>
               {selected.es_consumible && (
                 <div>
@@ -183,7 +194,7 @@ export const History = () => {
                 </div>
               )}
               <div>
-                Cantidad vendida: <b>{Number(selected.cantidad)}</b>
+                Cantidad: <b>{Number(selected.cantidad)}</b>
               </div>
               <div>
                 Precio por unidad:{" "}
@@ -199,10 +210,10 @@ export const History = () => {
                 </div>
               ) : (
                 <div>
-                  Total de la venta:{" "}
+                  Importe del movimiento:{" "}
                   <b>
                     {selected.subtotal
-                      ? `$${Number(selected.subtotal).toFixed(2)}`
+                      ? formatCurrency(selected.subtotal)
                       : "-"}
                   </b>
                 </div>

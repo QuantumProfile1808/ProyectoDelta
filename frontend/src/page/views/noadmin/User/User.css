@@ -103,6 +103,32 @@ body:has(> #root > .cashier-page),
   margin: 0 0 12px;
 }
 
+.cashier-shift-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cashier-sale-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.cashier-sale-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--cashier-border);
+}
+
+.cashier-sale-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .cashier-shift-bar > span {
   display: inline-flex;
   align-items: center;

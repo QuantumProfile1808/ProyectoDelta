@@ -14,6 +14,7 @@ from .views import (
     SucursalViewSet,
     TurnoViewSet,
     UserViewSet,
+    VentaViewSet,
     home,
 )
 
@@ -27,6 +28,7 @@ router.register(r'permiso', PermisoViewSet)
 router.register(r'movimiento', MovimientoViewSet)
 router.register(r'descuento', DescuentoViewSet)
 router.register(r'turno', TurnoViewSet, basename='turno')
+router.register(r'venta', VentaViewSet, basename='venta')
 
 
 urlpatterns = [

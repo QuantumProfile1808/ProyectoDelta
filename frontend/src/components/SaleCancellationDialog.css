@@ -1,0 +1,21 @@
+.sale-cancellation textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px;
+  resize: vertical;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+}
+
+.sale-cancellation-confirm {
+  padding: 8px 14px;
+  border: 1px solid #ac2020;
+  border-radius: 8px;
+  background: #ac2020;
+  color: #fff;
+  font-weight: 600;
+}

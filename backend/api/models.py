@@ -111,6 +111,12 @@ class Venta(models.Model):
     metodo_de_pago = models.CharField(max_length=20, choices=METODO_PAGO_CHOICES)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     solicitud = models.JSONField(default=dict)
+    # Keep the original sale and record the reversal separately in stock history.
+    anulada_en = models.DateTimeField(null=True, blank=True)
+    anulada_por = models.ForeignKey(
+        User, related_name="ventas_anuladas", on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    motivo_anulacion = models.CharField(max_length=255, blank=True, default="")
 
     def __str__(self):
         return f"Venta #{self.id}"
@@ -120,6 +126,7 @@ class Movimiento(models.Model):
     TIPO_CHOICES = [
         ('entrada', 'Entrada'),
         ('salida', 'Salida'),
+        ('anulacion', 'Anulación'),
     ]
     METODO_PAGO_CHOICES = Venta.METODO_PAGO_CHOICES
 

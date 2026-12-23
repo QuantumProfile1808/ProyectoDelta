@@ -22,7 +22,7 @@ ACCOUNT_FIELDS = {"username", "first_name", "last_name"}
 ACCOUNT_REFERENCES = {
     Perfil: ("user_id",),
     Movimiento: ("usuario_id",),
-    Venta: ("usuario_id",),
+    Venta: ("usuario_id", "anulada_por_id"),
     Turno: ("abierto_por_id", "cerrado_por_id"),
 }
 

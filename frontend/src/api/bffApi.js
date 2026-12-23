@@ -58,6 +58,16 @@ export const bffApi = createApi({
       query: () => "/api/turno/actual/",
       providesTags: ["Shifts"],
     }),
+    getCashierSales: builder.query({
+      query: ({ page }) => withParams("/api/venta/mi-turno/", { page }),
+      providesTags: ["Shifts"],
+    }),
+    cancelSale: builder.mutation({
+      query: ({ id, motivo }) => ({
+        url: `/api/venta/${id}/anular/`, method: "POST", body: { motivo }, timeout: 20000,
+      }),
+      invalidatesTags: ["Catalog", "Dashboard", "Shifts"],
+    }),
     openShift: builder.mutation({
       query: (body) => ({ url: "/api/turno/abrir/", method: "POST", body }),
       invalidatesTags: ["Shifts"],
@@ -116,4 +126,5 @@ export const {
   useLazyLookupProductByBarcodeQuery,
   useGetShiftsQuery, useGetShiftQuery, useGetCurrentShiftQuery, useOpenShiftMutation, useCloseShiftMutation,
   useLazyGetCurrentShiftQuery,
+  useGetCashierSalesQuery, useCancelSaleMutation,
 } = bffApi;
