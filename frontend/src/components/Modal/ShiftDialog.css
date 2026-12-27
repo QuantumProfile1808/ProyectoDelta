@@ -77,8 +77,11 @@
   font-size: 1rem;
 }
 
-.cashier-shift-input input:focus {
+.cashier-shift-dialog .cashier-shift-input input:focus {
+  /* The wrapper draws the focus ring for this field. */
   outline: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 .cashier-shift-input:focus-within,

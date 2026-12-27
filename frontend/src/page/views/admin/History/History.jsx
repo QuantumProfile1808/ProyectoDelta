@@ -27,16 +27,17 @@ export const History = () => {
     const matchesUser = searchUser
       ? m.usuario_nombre === searchUser
       : true;
-    return matchesDate && matchesType && matchesUser;
+    return m.id != null && matchesDate && matchesType && matchesUser;
   });
 
-  const indexOfLastItem = currentPage * itemsPerPage;
+  const totalPages = Math.max(1, Math.ceil(filteredMovements.length / itemsPerPage));
+  const page = Math.min(currentPage, totalPages);
+  const indexOfLastItem = page * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = filteredMovements.slice(
     indexOfFirstItem,
     indexOfLastItem
   );
-  const totalPages = Math.ceil(filteredMovements.length / itemsPerPage);
 
   // Get unique users
   const uniqueUsers = [
@@ -45,12 +46,15 @@ export const History = () => {
 
   return (
     <div className="history-container">
-      <h2>Historial</h2>
+      <header className="workspace-heading">
+        <div><h1>Historial</h1><p>{filteredMovements.length} movimientos con los filtros actuales</p></div>
+      </header>
 
       {/* Filters */}
       <div className="search-container">
         <input
           type="date"
+          aria-label="Fecha del movimiento"
           value={searchDate}
           onChange={(e) => {
             setSearchDate(e.target.value);
@@ -58,6 +62,7 @@ export const History = () => {
           }}
         />
         <select
+          aria-label="Tipo de movimiento"
           value={searchType}
           onChange={(e) => {
             setSearchType(e.target.value);
@@ -70,6 +75,7 @@ export const History = () => {
           <option value="anulacion">Anulación</option>
         </select>
         <select
+          aria-label="Usuario del movimiento"
           value={searchUser}
           onChange={(e) => {
             setSearchUser(e.target.value);
@@ -86,22 +92,20 @@ export const History = () => {
       </div>
 
       {/* Top pagination */}
-      {!loading && (
+      {!loading && totalPages > 1 && (
         <div className="pagination">
           <button
-            onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-            disabled={currentPage === 1}
+            onClick={() => setCurrentPage(page - 1)}
+            disabled={page === 1}
           >
             Anterior
           </button>
           <span>
-            Página {currentPage} de {totalPages}
+            Página {page} de {totalPages}
           </span>
           <button
-            onClick={() =>
-              setCurrentPage((prev) => Math.min(prev + 1, totalPages))
-            }
-            disabled={currentPage === totalPages}
+            onClick={() => setCurrentPage(page + 1)}
+            disabled={page === totalPages}
           >
             Siguiente
           </button>
@@ -161,6 +165,7 @@ export const History = () => {
                   <td className="history-cell">{m.descripcion}</td>
                 </tr>
               ))}
+              {!currentItems.length && <tr><td colSpan={9}>No hay movimientos con estos filtros.</td></tr>}
             </tbody>
           </table>
         </div>

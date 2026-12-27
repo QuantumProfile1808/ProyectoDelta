@@ -449,6 +449,12 @@ class TurnoViewSet(viewsets.ReadOnlyModelViewSet):
         shifts = Turno.objects.select_related("sucursal", "abierto_por", "cerrado_por")
         if branch_id is not None:
             shifts = shifts.filter(sucursal_id=branch_id)
+        if self.action == "list":
+            shift_status = self.request.query_params.get("estado")
+            if shift_status in ("abierto", "cerrado"):
+                shifts = shifts.filter(fecha_fin__isnull=shift_status == "abierto")
+            elif shift_status:
+                raise ValidationError({"estado": "Elegí abierto o cerrado."})
         # Aggregate sale totals once per payment method, regardless of the number of items in each sale.
         active_sales = Q(ventas__anulada_en__isnull=True)
         payment_totals = {

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useGetBranchesQuery, useGetShiftQuery, useGetShiftsQuery } from "../../../../api/bffApi";
 import { getErrorMessage } from "../../../../api/client";
-import SaleCancellationDialog from "../../../../components/SaleCancellationDialog";
+import SaleCancellationDialog from "../../../../components/Modal/SaleCancellationDialog";
 import { formatCurrency, PAYMENT_LABELS } from "../../../../utils/payments";
 import "./Shifts.css";
 
@@ -30,29 +30,40 @@ function ShiftError({ query }) {
 }
 
 export default function Shifts() {
-  const [page, setPage] = useState(1);
-  const [branch, setBranch] = useState("");
+  const [params, setParams] = useSearchParams();
+  const branch = params.get("sucursal") ?? "";
+  const state = params.get("estado") ?? "";
+  const page = Number(params.get("page")) || 1;
   const branchesQuery = useGetBranchesQuery();
-  const query = useGetShiftsQuery({ sucursal: branch, page }, polling);
+  const query = useGetShiftsQuery({ sucursal: branch || undefined, page, estado: state || undefined }, polling);
   const listing = query.currentData;
+
+  function changeFilter(key, value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key !== "page") next.delete("page");
+    setParams(next);
+  }
 
   return (
     <section className="table-container shifts">
-      <header className="history-header">
-        <h1 className="table-title">Turnos</h1>
-        <div className="search-container">
-          <label htmlFor="shift-branch">Sucursal</label>
-          <select id="shift-branch" value={branch} onChange={(event) => {
-            setBranch(event.target.value);
-            setPage(1);
-          }}>
+      <header className="workspace-heading">
+        <div><h1>Turnos</h1>{listing && <p>{listing.count} turnos con los filtros actuales</p>}</div>
+      </header>
+      <div className="search-container">
+          <select aria-label="Sucursal" value={branch} onChange={(event) => changeFilter("sucursal", event.target.value)}>
             <option value="">Todas las sucursales</option>
             {branchesQuery.data?.map((item) => (
               <option value={item.id} key={item.id}>{item.localidad} · {item.direccion}</option>
             ))}
           </select>
-        </div>
-      </header>
+          <select aria-label="Estado del turno" value={state} onChange={(event) => changeFilter("estado", event.target.value)}>
+            <option value="">Todos los estados</option>
+            <option value="abierto">Abiertos</option>
+            <option value="cerrado">Cerrados</option>
+          </select>
+      </div>
       {branchesQuery.isError && <ShiftError query={branchesQuery} />}
       {query.isError && <ShiftError query={query} />}
       {!listing && query.isFetching && <p role="status">Cargando turnos…</p>}
@@ -74,10 +85,10 @@ export default function Shifts() {
               <tbody>
                 {listing.results.map((shift) => (
                   <tr key={shift.id}>
-                    <td><Link to={String(shift.id)}>#{shift.id}</Link></td>
+                    <td><Link to={{ pathname: String(shift.id), search: params.toString() }}>#{shift.id}</Link></td>
                     <td>{shift.sucursal.localidad} · {shift.sucursal.direccion}</td>
                     <td>{dateTime.format(new Date(shift.fecha_inicio))}<small>{shift.abierto_por || "—"}</small></td>
-                    <td>{shift.fecha_fin ? dateTime.format(new Date(shift.fecha_fin)) : "Abierto"}
+                    <td>{shift.fecha_fin ? dateTime.format(new Date(shift.fecha_fin)) : <span className="shift-open-badge">Abierto</span>}
                       {shift.cerrado_por && <small>{shift.cerrado_por}</small>}
                     </td>
                     <td>{formatDuration(shift)}</td>
@@ -91,9 +102,9 @@ export default function Shifts() {
           </div>
           {(listing.previous || listing.next) && (
             <nav className="pagination" aria-label="Páginas de turnos">
-              <button type="button" disabled={!listing.previous} onClick={() => setPage(page - 1)}>Anterior</button>
+              <button type="button" disabled={!listing.previous} onClick={() => changeFilter("page", page - 1)}>Anterior</button>
               <span>Página {page}</span>
-              <button type="button" disabled={!listing.next} onClick={() => setPage(page + 1)}>Siguiente</button>
+              <button type="button" disabled={!listing.next} onClick={() => changeFilter("page", page + 1)}>Siguiente</button>
             </nav>
           )}
         </>
@@ -104,6 +115,7 @@ export default function Shifts() {
 
 export function ShiftDetail() {
   const { id } = useParams();
+  const { search } = useLocation();
   const query = useGetShiftQuery(id, polling);
   const shift = query.currentData;
   const [saleToCancel, setSaleToCancel] = useState(null);
@@ -111,9 +123,9 @@ export function ShiftDetail() {
 
   return (
     <section className="table-container shifts">
-      <header className="history-header">
-        <h1 className="table-title">Turno #{id}</h1>
-        <Link to="/dashboard/turnos">Volver a Turnos</Link>
+      <header className="workspace-heading">
+        <h1>Turno #{id}</h1>
+        <Link to={{ pathname: "/dashboard/turnos", search }} className="admin-action">Volver a Turnos</Link>
       </header>
       {query.isError && <ShiftError query={query} />}
       {!shift && query.isFetching && <p role="status">Cargando detalle…</p>}

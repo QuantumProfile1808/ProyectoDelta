@@ -1,68 +1,66 @@
-import "./Login.css";
-import { useState, useContext } from "react";
-import AuthContext from "../../../../AuthContext";
+import { useState } from "react";
+import { FiArrowRight, FiBox, FiEye, FiEyeOff, FiLock, FiUser } from "react-icons/fi";
 import { Navigate } from "react-router-dom";
-
-import { Modal } from "../../../../components/Modal";
-import Button from "../../../../components/Button";
+import { useAuth } from "../../../../AuthContext";
+import "../../../../components/Access/Access.css";
 
 export const Login = () => {
-  const { user, login, loading, error } = useContext(AuthContext);
+  const { user, login, loading, error } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [showModal, setShowModal] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    try {
-      if (!(await login(username, password))) setShowModal(true);
-    } catch (err) {
-      console.error("Unexpected error:", err);
-      setShowModal(true);
-    }
-  };
+  async function handleLogin(event) {
+    event.preventDefault();
+    setFailed(false);
+    setFailed(!(await login(username, password)));
+  }
 
-  // A visit to the login route must not replace an active cashier session.
+  // Redirect authenticated users even if they return here through browser history.
   if (user) return <Navigate to={user.is_staff ? "/dashboard" : "/User"} replace />;
 
+  const loginError = error && error !== "No active account found with the given credentials"
+    ? error : "Revisá el usuario y la contraseña.";
+
   return (
-    <div className="login-bg">
-      <Modal
-        show={showModal}
-        onClose={() => setShowModal(false)}
-        title="Usuario o Contraseña incorrecta"
-        message={error || "Por favor, vuelva a intentarlo"}
-      />
-      <div className="login-box">
-        <div className="login-title">Iniciar Sesión</div>
-        <form onSubmit={handleLogin}>
-          <label className="login-label" htmlFor="username">
-            Usuario
-          </label>
-          <input
-            id="username"
-            className="login-input"
-            type="text"
-            value={username}
-            placeholder="Usuario"
-            onChange={(e) => setUsername(e.target.value)}
-          />
-          <label className="login-label" htmlFor="password">
-            Contraseña
-          </label>
-          <input
-            id="password"
-            className="login-input"
-            type="password"
-            value={password}
-            placeholder="Contraseña"
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <Button className="login-button" type="submit" disabled={loading}>
-            Iniciar Sesión
-          </Button>
-        </form>
+    <main className="access-page">
+      <div className="access-layout">
+        <aside className="access-brand" aria-label="Stock Manager">
+          <span className="access-brand-icon"><FiBox aria-hidden="true" /></span>
+          <strong>Stock Manager</strong>
+          <p>Inventario, ventas y caja</p>
+        </aside>
+        <section className="access-card" aria-labelledby="sign-in-title">
+          <h1 id="sign-in-title">Iniciar sesión</h1>
+          <form className="access-form" onSubmit={handleLogin}>
+            <div className="access-field">
+              <label htmlFor="username">Usuario</label>
+              <div className="access-input">
+                <FiUser aria-hidden="true" />
+                <input id="username" name="username" autoComplete="username" required
+                  value={username} onChange={(event) => setUsername(event.target.value)} />
+              </div>
+            </div>
+            <div className="access-field">
+              <label htmlFor="password">Contraseña</label>
+              <div className="access-input">
+                <FiLock aria-hidden="true" />
+                <input id="password" name="password" type={showPassword ? "text" : "password"}
+                  autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+                <button type="button" aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+            {failed && <p className="access-error" role="alert">{loginError}</p>}
+            <button type="submit" className="access-action" disabled={loading}>
+              {loading ? "Ingresando…" : "Ingresar"} <FiArrowRight aria-hidden="true" />
+            </button>
+          </form>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };

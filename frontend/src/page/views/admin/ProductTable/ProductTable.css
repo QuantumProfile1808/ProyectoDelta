@@ -1,4 +1,4 @@
-@import "../../../../styles/tables.css";
+@import "../../../../components/Table/Table.css";
 
 .inventory-product {
   display: flex;
@@ -13,16 +13,51 @@
 }
 
 .inventory-product-thumbnail {
-  display: grid;
   flex: 0 0 40px;
   width: 40px;
   height: 40px;
   border-radius: 6px;
   background: #f1f5f9;
+  object-fit: contain;
 }
 
-.inventory-product-thumbnail img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.inventory-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inventory-actions :is(.btn-add, .btn-edit, .btn-delete) {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+}
+
+.inventory-actions .btn-add {
+  background: #18734d;
+}
+
+.inventory-actions .btn-add:hover {
+  background: #125c3d;
+}
+
+.inventory-actions .btn-delete {
+  background: #b4232d;
+}
+
+.inventory-actions .btn-delete:hover {
+  background: #961d26;
+}
+
+.inventory-stock-form .cashier-shift-actions {
+  margin-top: 16px;
+}
+
+.inventory-stock-form .cashier-shift-error {
+  margin: 8px 0 0;
 }

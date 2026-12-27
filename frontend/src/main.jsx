@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, HashRouter } from 'react-router-dom'
 import { Provider } from 'react-redux'
 import App from './App'
-import './index.css'
+import './components/Layout/Base.css'
 import { store } from './store/store'
 
 const Router = window.location.protocol === 'file:' ? HashRouter : BrowserRouter

@@ -47,7 +47,7 @@ export const bffApi = createApi({
       providesTags: ["Branches"],
     }),
     getShifts: builder.query({
-      query: ({ sucursal, page }) => withParams("/api/turno/", { sucursal, page }),
+      query: ({ sucursal, page, estado }) => withParams("/api/turno/", { sucursal, page, estado }),
       providesTags: ["Shifts"],
     }),
     getShift: builder.query({

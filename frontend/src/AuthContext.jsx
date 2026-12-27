@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { initializeUser, loginUser, logoutUser } from "./store/authSlice";
-import LogoutShiftDialog from "./components/LogoutShiftDialog";
+import LogoutShiftDialog from "./components/Modal/LogoutShiftDialog";
 
 const AuthContext = createContext(null);
 

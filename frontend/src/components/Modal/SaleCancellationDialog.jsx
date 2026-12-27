@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
-import { useCancelSaleMutation } from "../api/bffApi";
-import { getErrorMessage } from "../api/client";
-import { formatCurrency, PAYMENT_LABELS } from "../utils/payments";
+import { useCancelSaleMutation } from "../../api/bffApi";
+import { getErrorMessage } from "../../api/client";
+import { formatCurrency, PAYMENT_LABELS } from "../../utils/payments";
 import ShiftDialog from "./ShiftDialog";
 import "./SaleCancellationDialog.css";
 

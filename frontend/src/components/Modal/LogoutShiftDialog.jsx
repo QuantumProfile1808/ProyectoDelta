@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useCloseShiftMutation, useLazyGetCurrentShiftQuery } from "../api/bffApi";
-import { getErrorMessage } from "../api/client";
+import { useCloseShiftMutation, useLazyGetCurrentShiftQuery } from "../../api/bffApi";
+import { getErrorMessage } from "../../api/client";
 import ShiftDialog, { ShiftCashForm } from "./ShiftDialog";
 
 export default function LogoutShiftDialog({ onCancel, onLogout }) {

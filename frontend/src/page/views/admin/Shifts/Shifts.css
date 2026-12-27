@@ -1,4 +1,4 @@
-@import "../../../../styles/tables.css";
+@import "../../../../components/Table/Table.css";
 
 .shifts,
 .shifts * {
@@ -50,4 +50,13 @@
 .shift-items {
   margin: 0;
   padding-left: 1rem;
+}
+
+.shift-open-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #e1f3e9;
+  color: #176044;
+  font-weight: 650;
 }

@@ -3,7 +3,7 @@ import { useDispatch } from "react-redux";
 import { bffApi, useCloseShiftMutation, useOpenShiftMutation } from "../../../../../api/bffApi";
 import { getErrorMessage } from "../../../../../api/client";
 import { useAuth } from "../../../../../AuthContext";
-import ShiftDialog, { ShiftCashForm } from "../../../../../components/ShiftDialog";
+import ShiftDialog, { ShiftCashForm } from "../../../../../components/Modal/ShiftDialog";
 import { formatCurrency } from "../../../../../utils/payments";
 import CashierSales from "./CashierSales";
 

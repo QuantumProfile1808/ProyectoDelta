@@ -1,69 +1,101 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { FiArchive, FiBarChart2, FiBox, FiClock, FiGrid, FiList, FiLogOut, FiMenu, FiShoppingBag, FiTag, FiUsers, FiX } from "react-icons/fi";
+import { useAuth } from "../../../../AuthContext";
+import "../../../../components/Layout/AdminWorkspace.css";
 import "./Dashboard.css";
-import { useContext, useState } from "react";
-import AuthContext from "../../../../AuthContext";
-import { Navigate, Link, Outlet, useLocation } from "react-router-dom";
 
-import { FaBars } from "react-icons/fa";
+const sections = [
+  { id: "", title: "Inicio", icon: FiGrid },
+  { id: "tablaproductos", title: "Inventario", icon: FiBox, routes: ["productos"] },
+  { id: "ventas", title: "Ventas", icon: FiBarChart2 },
+  { id: "turnos", title: "Turnos", icon: FiClock },
+  { id: "historial", title: "Historial", icon: FiList },
+  { id: "tablapromociones", title: "Promociones", icon: FiTag, routes: ["promociones"] },
+  { id: "tablausuario", title: "Usuarios", icon: FiUsers, routes: ["usuarios"] },
+  { id: "backup", title: "Respaldos", icon: FiArchive },
+];
 
 export const Dashboard = () => {
-  const { user, logout } = useContext(AuthContext);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const location = useLocation();
+  const { user, logout } = useAuth();
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef(null);
+  const dismissButton = useRef(null);
+  const route = pathname.toLowerCase().split("/")[2] ?? "";
+  const current = sections.find((section) => section.id === route || section.routes?.includes(route));
+  const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
+  const branch = user.perfil?.sucursal;
 
-  if (!user) return <Navigate to="/login" replace />;
-  const isDashboardRoot = location.pathname === "/dashboard";
+  useEffect(() => {
+    if (!menuOpen) return;
+    dismissButton.current?.focus();
+    const desktop = window.matchMedia("(min-width: 901px)");
+    function resetMenu(event) {
+      if (event.matches) setMenuOpen(false);
+    }
+    desktop.addEventListener("change", resetMenu);
+    return () => desktop.removeEventListener("change", resetMenu);
+  }, [menuOpen]);
+
+  function closeMenu() {
+    if (!menuOpen) return;
+    setMenuOpen(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }
 
   return (
-    <div className="dashboard-container">
-      {/* Sidebar */}
-      <aside className={`sidebar${sidebarOpen ? " open" : ""}`} aria-hidden={!sidebarOpen}>
-        <div className="sidebar-header">
-          <h2 className="sidebar-title">Dashboard</h2>
-
-          {/* Toggle button inside the open sidebar. */}
-          {sidebarOpen && (
-            <button
-              className="hamburger inside"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Cerrar sidebar"
-            >
-              <FaBars />
-            </button>
-          )}
+    <div className="admin-workspace" onKeyDown={(event) => {
+      if (event.key === "Escape" && menuOpen) closeMenu();
+    }}>
+      {menuOpen && <button type="button" className="workspace-scrim" aria-label="Cerrar menú" onClick={closeMenu} />}
+      <aside className={`workspace-sidebar${menuOpen ? " is-open" : ""}`} id="workspace-sidebar">
+        <div className="workspace-brand">
+          <Link to="/dashboard" onClick={closeMenu}>
+            <span className="workspace-brand-icon"><FiBox aria-hidden="true" /></span>
+            <strong>Stock Manager</strong>
+          </Link>
+          <button type="button" className="workspace-dismiss" ref={dismissButton} aria-label="Cerrar menú" onClick={closeMenu}>
+            <FiX aria-hidden="true" />
+          </button>
         </div>
-
-        <nav>
-          <ul>
-            <li><Link to="/dashboard">Inicio</Link></li>
-            <li><Link to="/dashboard/tablaproductos">Productos</Link></li>
-            <li><Link to="/dashboard/historial">Historial</Link></li>
-            <li><Link to="/dashboard/ventas">Ventas</Link></li>
-            <li><Link to="/dashboard/turnos">Turnos</Link></li>
-            <li><Link to="/dashboard/tablausuario">Usuarios</Link></li>
-            <li><Link to="/dashboard/tablapromociones">Promociones</Link></li>
-            <li><Link to="/dashboard/backup">Import & Export</Link></li>
-          </ul>
+        <nav className="workspace-navigation" aria-label="Administración">
+          {sections.map(({ id, title, icon }) => {
+            const Icon = icon;
+            return (
+              <Link key={id} to={id ? `/dashboard/${id}` : "/dashboard"} onClick={closeMenu}
+                aria-current={current?.id === id ? "page" : undefined}>
+                <Icon aria-hidden="true" /> {title}
+              </Link>
+            );
+          })}
         </nav>
-
-        <button type="button" onClick={logout} className="sidebar-logout">Cerrar sesión</button>
+        <button type="button" className="workspace-logout" onClick={logout}>
+          <FiLogOut aria-hidden="true" /> Cerrar sesión
+        </button>
       </aside>
 
-      {/* Toggle button outside the closed sidebar. */}
-      {!sidebarOpen && (
-        <button
-          className="hamburger outside"
-          onClick={() => setSidebarOpen(true)}
-          aria-label="Abrir sidebar"
-        >
-          <FaBars />
-        </button>
-      )}
-
-      {/* Main content */}
-      <main className="dashboard-content">
-        {isDashboardRoot && <div className="dashboard-welcome" />}
-        <Outlet />
-      </main>
+      <div className="workspace-content" inert={menuOpen}>
+        <header className="workspace-topbar">
+          <div className="workspace-location">
+            <button type="button" className="workspace-menu-button" ref={menuButton} aria-label="Abrir menú"
+              aria-controls="workspace-sidebar" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+              <FiMenu aria-hidden="true" />
+            </button>
+            <span>Administración</span>
+          </div>
+          <div className="workspace-account">
+            {branch && <Link className="admin-action workspace-cashier" to="/User">
+              <FiShoppingBag aria-hidden="true" /> Abrir Caja
+            </Link>}
+            <span className="workspace-avatar" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span>
+            <span className="workspace-account-name">{displayName}</span>
+          </div>
+        </header>
+        <div className="workspace-main">
+          <Outlet />
+        </div>
+      </div>
     </div>
   );
 };

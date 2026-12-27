@@ -1,5 +1,5 @@
-@import "../../../../styles/forms.css";
+@import "../../../../components/Form/Form.css";
 
-@import "../../../../styles/inputs.css";
+@import "../../../../components/Form/Inputs.css";
 
-@import "../../../../styles/adminForms.css";
+@import "../../../../components/Form/AdminForm.css";

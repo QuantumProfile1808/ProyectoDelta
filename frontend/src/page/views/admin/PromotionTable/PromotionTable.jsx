@@ -1,6 +1,6 @@
 import { apiFetch } from "../../../../api/client";
 import "./PromotionTable.css";
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaPlus } from "react-icons/fa";
 
@@ -107,13 +107,17 @@ export const PromotionList = () => {
 
   return (
     <div className="history-container">
-      <div className="history-header">
-        <h2>Promociones</h2>
-      </div>
+      <header className="workspace-heading">
+        <div><h1>Promociones</h1><p>{allItems.filter((item) => item.activo).length} activas de {allItems.length}</p></div>
+        <button type="button" className="admin-action admin-action--primary" onClick={() => navigate("/dashboard/promociones")}>
+          <FaPlus aria-hidden="true" /> Nueva promoción
+        </button>
+      </header>
 
       {/* Filters */}
       <div className="search-container">
         <select
+          aria-label="Tipo de promoción"
           className="search-select"
           value={searchPromotionType}
           onChange={(e) => {
@@ -130,6 +134,7 @@ export const PromotionList = () => {
         </select>
 
         <select
+          aria-label="Producto de la promoción"
           className="search-select"
           value={searchProduct}
           onChange={(e) => {
@@ -147,25 +152,28 @@ export const PromotionList = () => {
       </div>
 
       {/* Pagination */}
-      <div className="pagination">
-        <button
-          onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-          disabled={currentPage === 1}
-        >
-          Anterior
-        </button>
-        <span>
-          Página {currentPage} de {totalPages}
-        </span>
-        <button
-          onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-          disabled={currentPage === totalPages}
-        >
-          Siguiente
-        </button>
-      </div>
+      {totalPages > 1 && (
+        <div className="pagination">
+          <button
+            onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+            disabled={currentPage === 1}
+          >
+            Anterior
+          </button>
+          <span>
+            Página {currentPage} de {totalPages}
+          </span>
+          <button
+            onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+            disabled={currentPage === totalPages}
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
 
       {/* Table */}
+      <div className="history-table-wrapper" tabIndex={0} role="region" aria-label="Tabla de promociones">
       <table className="history-table">
         <thead className="history-table-encabezado">
           <tr>
@@ -220,17 +228,11 @@ export const PromotionList = () => {
               </td>
             </tr>
           ))}
+          {!paginatedDiscounts.length && <tr><td colSpan={5}>No se encontraron promociones.</td></tr>}
         </tbody>
       </table>
 
-      {/* Floating button */}
-      <button
-        className="button-floating"
-        onClick={() => navigate("/dashboard/promociones")}
-        title="Agregar nueva promoción"
-      >
-        <FaPlus size={20} />
-      </button>
+      </div>
     </div>
   );
 };

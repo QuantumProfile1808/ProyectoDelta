@@ -127,10 +127,17 @@ class CheckoutAndBackupTests(APITestCase):
         self.assertEqual(close.status_code, 409)
         self.assertEqual(self.client.post(reverse("turno-abrir"), {"efectivo": "0"}, format="json").status_code, 201)
         self.assertEqual(Turno.objects.filter(fecha_fin__isnull=True).count(), 2)
+        remote_shift = Turno.objects.get(sucursal=remote_branch)
+        closed = self.client.post(reverse("turno-cerrar", args=[remote_shift.pk]), {"efectivo": "0"}, format="json")
+        self.assertEqual(closed.status_code, 200)
 
         self.client.force_authenticate(user=self.admin)
         listing = self.client.get(reverse("turno-list"), {"sucursal": self.branch.pk})
         self.assertEqual([row["id"] for row in listing.data["results"]], [self.shift.pk])
+        for state, shift in (("abierto", self.shift), ("cerrado", remote_shift)):
+            listing = self.client.get(reverse("turno-list"), {"estado": state})
+            self.assertEqual(listing.data["count"], 1)
+            self.assertEqual(listing.data["results"][0]["id"], shift.pk)
 
     def test_cancellation_restores_stock_once_and_reconciles_cash(self):
         data = self.checkout_body()

@@ -4,8 +4,8 @@
 - `page/views/admin/`: admin screens, each in its own folder.
 - `page/views/auth/` and `page/views/noadmin/`: authentication and employee screens using the same folder structure.
 - `page/hooks/`: existing shared hooks.
-- `styles/`: CSS used by multiple screens, including tables and forms.
-- `index.css`: global styles and design variables. Use px for new size variables.
+- `components/Table/`, `components/Form/`, `components/Button/` and `components/Modal/`: shared UI styles by component type.
+- `components/Layout/`: app-wide styles, design variables and the admin workspace theme.
 
 Each screen has its JSX, a CSS file, and an `index.js` that re-exports the component:
 
@@ -28,7 +28,7 @@ import Button from "./components/Button";
 
 Keep components used by one screen inside that screen's `components/` folder.
 Move components shared by multiple screens to `src/components/`.
-Import shared CSS at the top of a screen's CSS file, before any style rules.
+Keep shared CSS in its corresponding folder under `src/components/` and import it at the top of a screen's CSS file, before any style rules.
 Screen-specific CSS can then extend those shared styles without copying them.
 
 Button accepts native button props, including `disabled`, `onClick`, and `className`.

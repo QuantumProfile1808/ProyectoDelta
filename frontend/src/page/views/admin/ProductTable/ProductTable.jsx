@@ -1,10 +1,11 @@
 import "./ProductTable.css";
 // Product table.
-import React, { useState } from "react";
-import { FaCheck, FaEdit, FaMinus, FaPlus, FaTimes } from "react-icons/fa";
-import { Link } from "react-router-dom";
+import { useId, useState } from "react";
+import { FaEdit, FaMinus, FaPlus } from "react-icons/fa";
+import { Link, useSearchParams } from "react-router-dom";
 
 import EditProductModal from "./components/EditProductModal";
+import ShiftDialog from "../../../../components/Modal/ShiftDialog";
 import { useBranches } from "../../../hooks/useBranches";
 import { useCategories } from "../../../hooks/useCategories";
 import { useResponsiveItemsPerPage } from "../../../hooks/useProductPageSize";
@@ -13,54 +14,70 @@ import { useGetCatalogQuery, useUpdateProductMutation, useCreateMovementMutation
 import { getErrorMessage } from "../../../../api/client";
 import { formatStock } from "../../../../utils/stock";
 import { useAuth } from "../../../../AuthContext";
+import { formatCurrency } from "../../../../utils/payments";
 
-function AddStock({ product, onClose, onSave }) {
+function AddStock({ product, onClose, onSave, saving }) {
+  const quantityId = useId();
   const [quantity, setQuantity] = useState("");
-  if (!product) return null;
+  const [error, setError] = useState("");
 
-  const handleSubmit = () => {
-    const normalized = String(quantity).replace(',', '.').trim();
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (saving) return;
+    const normalized = quantity.trim().replace(",", ".");
     const numericValue = Number(normalized);
 
     if (!/^\d*(?:\.\d{1,3})?$/.test(normalized) || !Number.isFinite(numericValue) || numericValue <= 0) {
-      alert("Ingrese un número válido");
+      setError("Ingresá una cantidad mayor que cero, con hasta tres decimales.");
       return;
     }
 
     // Unit quantities must be integers.
     if (!product.medida && !Number.isInteger(numericValue)) {
-      alert("Este producto solo acepta unidades enteras");
+      setError("Este producto solo acepta unidades enteras.");
       return;
     }
 
-    onSave(numericValue);
-    setQuantity("");
-  };
+    setError("");
+    try {
+      await onSave(numericValue);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    }
+  }
 
   return (
-    <div className="popup-overlay">
-      <div className="popup">
-        <h3>Agregar stock a {product.descripcion}</h3>
-
-        <input
-          type="text"
-          inputMode={product.medida ? "decimal" : "numeric"}
-          aria-label={product.medida ? "Cantidad en kg" : "Cantidad en unidades"}
-          placeholder="Cantidad"
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
-        />
-
-        <div className="popup-buttons">
-          <button onClick={onClose} className="btn-cancel">
-            <FaTimes />
+    <ShiftDialog
+      title={`Agregar stock a ${product.descripcion}`}
+      description={`Stock actual: ${formatStock(product)}`}
+      onCancel={saving ? undefined : onClose}
+    >
+      <form className="inventory-stock-form" onSubmit={handleSubmit}>
+        <label htmlFor={quantityId}>{product.medida ? "Cantidad en kg" : "Cantidad en unidades"}</label>
+        <div className="cashier-shift-input">
+          <input
+            id={quantityId}
+            type="text"
+            inputMode={product.medida ? "decimal" : "numeric"}
+            autoComplete="off"
+            autoFocus
+            required
+            readOnly={saving}
+            value={quantity}
+            onChange={(event) => { setQuantity(event.target.value); setError(""); }}
+          />
+        </div>
+        {error && <p className="cashier-shift-error" role="alert">{error}</p>}
+        <div className="cashier-shift-actions">
+          <button type="button" onClick={onClose} className="cashier-shift-secondary" disabled={saving}>
+            Cancelar
           </button>
-          <button onClick={handleSubmit} className="btn-confirm">
-            <FaCheck />
+          <button type="submit" className="cashier-shift-primary" disabled={saving}>
+            {saving ? "Guardando…" : "Agregar stock"}
           </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </ShiftDialog>
   );
 }
 
@@ -88,6 +105,8 @@ const ProductTable = () => {
   const { user } = useAuth();
   // Filters
   const [productFilter, setProductFilter] = useState("");
+  const [params, setParams] = useSearchParams();
+  const stockFilter = params.get("stock") ?? "";
   const [categoryFilter, setCategoryFilter] = useState("");
 
   // Pagination
@@ -116,21 +135,17 @@ const ProductTable = () => {
 
   const saveStock = async (quantity) => {
     if (savingStock) return;
-    try {
-      await createMovement({
-        producto: selectedProduct.id,
-        usuario: profile?.user?.id || user?.id,
-        tipo_de_movimiento: "entrada",
-        cantidad: quantity,
-        descripcion: "Ingreso de stock para " + selectedProduct.descripcion,
-        fecha: new Date().toISOString().split("T")[0],
-        hora: new Date().toLocaleTimeString("es-AR", { hour12: false }),
-      }).unwrap();
-      closePopup();
-      alert("Stock agregado correctamente");
-    } catch (error) {
-      alert(getErrorMessage(error));
-    }
+    await createMovement({
+      producto: selectedProduct.id,
+      usuario: profile?.user?.id || user?.id,
+      tipo_de_movimiento: "entrada",
+      cantidad: quantity,
+      descripcion: "Ingreso de stock para " + selectedProduct.descripcion,
+      fecha: new Date().toISOString().split("T")[0],
+      hora: new Date().toLocaleTimeString("es-AR", { hour12: false }),
+    }).unwrap();
+    closePopup();
+    alert("Stock agregado correctamente");
   };
 
   const openEditModal = (product) => {
@@ -170,6 +185,7 @@ const ProductTable = () => {
 
   // Combined filters
   const searchTerm = productFilter.trim().toLowerCase();
+  const outOfStock = productList.filter((product) => Number(product.stock) <= 0).length;
   const filteredProducts = productList.filter((p) => {
     const matchesProduct = !searchTerm ||
       p.descripcion?.toLowerCase().includes(searchTerm) ||
@@ -177,31 +193,43 @@ const ProductTable = () => {
     const matchesCategory = categoryFilter
       ? p.categoria === parseInt(categoryFilter, 10)
       : true;
-    return matchesProduct && matchesCategory;
+    const hasStock = Number(p.stock) > 0;
+    const matchesStock = stockFilter === "sin-stock" ? !hasStock : stockFilter === "con-stock" ? hasStock : true;
+    return matchesProduct && matchesCategory && matchesStock;
   });
 
   // Paginate filtered results
-  const indexOfLastItem = currentPage * itemsPerPage;
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / itemsPerPage));
+  const page = Math.min(currentPage, totalPages);
+  const indexOfLastItem = page * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const paginatedProducts = filteredProducts.slice(
     indexOfFirstItem,
     indexOfLastItem
   );
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredProducts.length / itemsPerPage)
-  );
-
   return (
     <div className="table-container">
-      <button
-        onClick={() => { setShowInactive(!showInactive); setCurrentPage(1); }}
-        className="btn-toggle"
-      >
-        {showInactive ? "Mostrar activos" : "Mostrar desactivados"}
-      </button>
-
-      <h2 className="table-title">Lista de Productos</h2>
+      <header className="workspace-heading">
+        <h1>Inventario</h1>
+        <div className="workspace-heading-actions">
+          <button type="button" className="admin-action"
+            onClick={() => { setShowInactive(!showInactive); setCurrentPage(1); }}>
+            {showInactive ? "Mostrar activos" : "Mostrar desactivados"}
+          </button>
+          <Link to="/dashboard/productos" className="admin-action admin-action--primary">
+            <FaPlus aria-hidden="true" /> Nuevo producto
+          </Link>
+        </div>
+      </header>
+      <div className="workspace-tiles" role="group" aria-label="Filtrar por stock">
+        {[["", "Todos", productList.length], ["sin-stock", "Sin stock", outOfStock],
+          ["con-stock", "Con stock", productList.length - outOfStock]].map(([key, label, count]) => (
+          <button key={label} type="button" className="workspace-tile" aria-pressed={stockFilter === key}
+            onClick={() => { setParams(key ? { stock: key } : {}); setCurrentPage(1); }}>
+            {label}<strong>{count}</strong>
+          </button>
+        ))}
+      </div>
 
       {/* Filters */}
       <div className="search-container">
@@ -216,6 +244,7 @@ const ProductTable = () => {
           }}
         />
         <select
+          aria-label="Filtrar por categoría"
           value={categoryFilter}
           onChange={(e) => {
             setCategoryFilter(e.target.value);
@@ -232,29 +261,30 @@ const ProductTable = () => {
       </div>
 
       {/* Top pagination */}
-      <div className="pagination">
-        <button
-          onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-          disabled={currentPage === 1}
-        >
-          Anterior
-        </button>
+      {totalPages > 1 && (
+        <div className="pagination">
+          <button
+            onClick={() => setCurrentPage(page - 1)}
+            disabled={page === 1}
+          >
+            Anterior
+          </button>
 
-        <span>
-          Página {currentPage} de {totalPages}
-        </span>
+          <span>
+            Página {page} de {totalPages}
+          </span>
 
-        <button
-          onClick={() =>
-            setCurrentPage((prev) => Math.min(prev + 1, totalPages))
-          }
-          disabled={currentPage === totalPages}
-        >
-          Siguiente
-        </button>
-      </div>
+          <button
+            onClick={() => setCurrentPage(page + 1)}
+            disabled={page === totalPages}
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
 
       {/* Table */}
+      <div className="history-table-wrapper" tabIndex={0} role="region" aria-label="Tabla de inventario">
       <table className="table-products">
         <thead>
           <tr>
@@ -273,24 +303,23 @@ const ProductTable = () => {
               <td>{p.id}</td>
               <td>
                 <div className="inventory-product">
-                  <span className="inventory-product-thumbnail" aria-hidden="true">
-                    {/^https?:\/\//i.test(p.imagen_url ?? "") && (
-                      <img
-                        key={p.imagen_url}
-                        src={p.imagen_url}
-                        alt=""
-                        loading="lazy"
-                        onError={(event) => { event.currentTarget.hidden = true; }}
-                      />
-                    )}
-                  </span>
+                  {/^https?:\/\//i.test(p.imagen_url ?? "") && (
+                    <img
+                      className="inventory-product-thumbnail"
+                      key={p.imagen_url}
+                      src={p.imagen_url}
+                      alt=""
+                      loading="lazy"
+                      onError={(event) => { event.currentTarget.hidden = true; }}
+                    />
+                  )}
                   <span>
                     {p.descripcion}
                     {p.codigo_de_barras && <small>{p.codigo_de_barras}</small>}
                   </span>
                 </div>
               </td>
-              <td>{p.precio}</td>
+              <td>{formatCurrency(p.precio)}</td>
               <td>{formatStock(p)}</td>
               <td>
                 {branch.find((s) => s.id === p.sucursal)?.localidad} -{" "}
@@ -300,7 +329,7 @@ const ProductTable = () => {
                 {category.find((c) => c.id === p.categoria)?.descripcion}
               </td>
               <td>
-                <div className="actions">
+                <div className="inventory-actions">
                   {showInactive ? (
                     <button
                       className="btn-reactivar"
@@ -314,8 +343,9 @@ const ProductTable = () => {
                         className="btn-delete"
                         onClick={() => deactivateProduct(p.id)}
                         title="Desactivar"
+                        aria-label="Desactivar producto"
                       >
-                        <FaMinus />
+                        <FaMinus aria-hidden="true" />
                       </button>
                       <button
                         className="btn-edit"
@@ -328,8 +358,9 @@ const ProductTable = () => {
                         className="btn-add"
                         onClick={() => openPopup(p)}
                         title="Agregar stock"
+                        aria-label="Agregar stock"
                       >
-                        <FaPlus />
+                        <FaPlus aria-hidden="true" />
                       </button>
                     </>
                   )}
@@ -347,19 +378,14 @@ const ProductTable = () => {
         </tbody>
       </table>
 
-      <Link
-        to="/dashboard/productos"
-        className="fab-button"
-        title="Nuevo producto"
-      >
-        <FaPlus />
-      </Link>
+      </div>
 
       {selectedProduct && (
         <AddStock
           product={selectedProduct}
           onClose={closePopup}
           onSave={saveStock}
+          saving={savingStock}
         />
       )}
 

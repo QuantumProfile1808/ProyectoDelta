@@ -1,8 +1,8 @@
-@import "../../../../styles/forms.css";
+@import "../../../../components/Form/Form.css";
 
-@import "../../../../styles/fab.css";
+@import "../../../../components/Button/FloatingButton.css";
 
-@import "../../../../styles/adminForms.css";
+@import "../../../../components/Form/AdminForm.css";
 
 .product-barcode {
   grid-column: 1 / -1;

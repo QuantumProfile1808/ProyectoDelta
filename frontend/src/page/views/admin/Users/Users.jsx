@@ -1,6 +1,7 @@
 import { apiFetch } from "../../../../api/client";
 import "./Users.css";
-import React, { useState } from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { useBranches } from "../../../hooks/useBranches";
 
@@ -81,7 +82,10 @@ const Users = () => {
   // Render form and page
   return (
     <div className="admin-form-card">
-      <h3 className="admin-form-title">Crear usuario</h3>
+      <header className="workspace-heading">
+        <h1>Nuevo usuario</h1>
+        <Link to="/dashboard/tablausuario" className="admin-action">Volver a Usuarios</Link>
+      </header>
       <form className="admin-form" onSubmit={handleSubmit}>
         <div className="admin-form-grid">
           <div className="admin-form-field">

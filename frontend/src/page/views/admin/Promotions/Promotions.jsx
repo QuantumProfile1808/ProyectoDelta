@@ -1,7 +1,7 @@
 import { apiFetch } from "../../../../api/client";
 import "./Promotions.css";
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import Select from "react-select";
 
 
@@ -127,8 +127,11 @@ export default function Promotions() {
   };
 
   return (
-    <div className="admin-form-card" style={{ maxWidth: 700, margin: "2rem auto" }}>
-      <h3 className="admin-form-title">{isEdit ? "Editar descuento" : "Crear nuevo descuento"}</h3>
+    <div className="admin-form-card">
+      <header className="workspace-heading">
+        <h1>{isEdit ? "Editar promoción" : "Nueva promoción"}</h1>
+        <Link to="/dashboard/tablapromociones" className="admin-action">Volver a Promociones</Link>
+      </header>
       <form onSubmit={handleSubmit} className="admin-form">
         <div className="admin-form-grid">
           <div className="admin-form-field">
@@ -261,10 +264,13 @@ export default function Promotions() {
         )}
 
         <div className="admin-form-field">
-          <label>Productos aplicables</label>
+          <label htmlFor="promotion-products">Productos aplicables</label>
+          {productsError && <p role="alert">{productsError}</p>}
           <div className="select-wrapper">
             <Select
+              inputId="promotion-products"
               isMulti
+              isLoading={productsLoading}
               options={availableProducts}
               value={form.productos}
               onChange={(selected) => {

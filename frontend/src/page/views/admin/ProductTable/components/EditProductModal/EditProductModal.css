@@ -1,6 +1,6 @@
-@import "../../../../../../styles/EditUserModal.css";
+@import "../../../../../../components/Modal/EditModal.css";
 
-@import "../../../../../../styles/adminForms.css";
+@import "../../../../../../components/Form/AdminForm.css";
 
 .edit-product-modal {
   box-sizing: border-box;

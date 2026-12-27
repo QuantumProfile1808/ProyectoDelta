@@ -1,6 +1,6 @@
 import { apiFetch } from "../../../../api/client";
 import "./UserTable.css";
-import React, { useState } from "react";
+import { useState } from "react";
 import { FaEdit, FaUserShield, FaPlus } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import EditUserModal from "./components/EditUserModal";
@@ -22,14 +22,21 @@ const UserTable = () => {
   });
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [search, setSearch] = useState("");
 
   // Adjust page size to the window height.
   const itemsPerPage = useResponsiveItemsPerPage();
 
-  const indexOfLastItem = currentPage * itemsPerPage;
+  const term = search.trim().toLowerCase();
+  const matchingProfiles = profiles.filter(({ user, dni, sucursal }) =>
+    [user.first_name, user.last_name, user.username, dni, sucursal?.localidad]
+      .some((value) => String(value ?? "").toLowerCase().includes(term))
+  );
+  const totalPages = Math.max(1, Math.ceil(matchingProfiles.length / itemsPerPage));
+  const page = Math.min(currentPage, totalPages);
+  const indexOfLastItem = page * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const paginatedProfiles = profiles.slice(indexOfFirstItem, indexOfLastItem);
-  const totalPages = Math.ceil(profiles.length / itemsPerPage);
+  const paginatedProfiles = matchingProfiles.slice(indexOfFirstItem, indexOfLastItem);
 
   const toggleActive = async (userId, curr) => {
     const newItem = !curr;
@@ -101,31 +108,38 @@ const UserTable = () => {
   };
 
   return (
-    <div
-      className="history-container"
-      style={{ maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}
-    >
-      <h2>Gestión de Usuarios</h2>
-      <div className="pagination pagination-superior">
-        <button
-          onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-          disabled={currentPage === 1}
-        >
-          Anterior
-        </button>
-        <span>
-          Página {currentPage} de {totalPages}
-        </span>
-        <button
-          onClick={() =>
-            setCurrentPage((prev) => Math.min(prev + 1, totalPages))
-          }
-          disabled={currentPage === totalPages}
-        >
-          Siguiente
-        </button>
+    <div className="history-container">
+      <header className="workspace-heading">
+        <div><h1>Usuarios</h1><p>{matchingProfiles.length} perfiles</p></div>
+        <Link to="/dashboard/usuarios" className="admin-action admin-action--primary">
+          <FaPlus aria-hidden="true" /> Nuevo usuario
+        </Link>
+      </header>
+      <div className="search-container">
+        <input type="search" aria-label="Buscar usuarios" placeholder="Nombre, usuario, DNI o sucursal"
+          value={search} onChange={(event) => { setSearch(event.target.value); setCurrentPage(1); }} />
       </div>
+      {totalPages > 1 && (
+        <div className="pagination pagination-superior">
+          <button
+            onClick={() => setCurrentPage(page - 1)}
+            disabled={page === 1}
+          >
+            Anterior
+          </button>
+          <span>
+            Página {page} de {totalPages}
+          </span>
+          <button
+            onClick={() => setCurrentPage(page + 1)}
+            disabled={page === totalPages}
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
 
+      <div className="history-table-wrapper" tabIndex={0} role="region" aria-label="Tabla de usuarios">
       <table className="history-table">
         <thead className="history-table-encabezado">
           <tr className="history-row-encabezado">
@@ -194,12 +208,11 @@ const UserTable = () => {
               </td>
             </tr>
           ))}
+          {!paginatedProfiles.length && <tr><td colSpan={8}>No se encontraron usuarios.</td></tr>}
         </tbody>
       </table>
 
-      <Link to="/dashboard/usuarios" className="fab-button">
-        <FaPlus />
-      </Link>
+      </div>
 
       <EditUserModal
         show={showModal}

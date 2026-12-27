@@ -1,0 +1,235 @@
+/* The admin routes share surfaces and controls without changing the cashier styles. */
+.admin-workspace {
+  --card-bg: #fff;
+  --card-border: #dce4ef;
+  --card-radius: 14px;
+  --card-shadow: 0 8px 24px #172f5510;
+  --surface: #f5f8fc;
+  --text-default: #17243a;
+  --text-muted: #50617a;
+  --primary: #1b53bd;
+  --border-strong: #bfcde0;
+}
+
+.admin-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 13px;
+  border: 1px solid #bfcde0;
+  border-radius: 8px;
+  background: #fff;
+  color: #17243a;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.admin-action:hover:where(:not(:disabled)) {
+  border-color: #94aac6;
+  background: #f2f6fe;
+  color: #17243a;
+}
+
+.admin-action--primary,
+.admin-action--primary:hover:where(:not(:disabled)) {
+  border-color: #1b53bd;
+  background: #1b53bd;
+  color: #fff;
+}
+
+.admin-action:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 18px;
+}
+
+.workspace-heading h1,
+.workspace-heading h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 2.3vw, 1.75rem);
+  line-height: 1.2;
+}
+
+.workspace-heading p {
+  margin: 5px 0 0;
+  color: var(--workspace-muted);
+  font-size: 0.9rem;
+}
+
+.workspace-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-main :is(.history-container, .table-container, .admin-form-card) {
+  max-width: none;
+  margin: 0;
+  padding: clamp(14px, 2.2vw, 24px);
+  border: 1px solid var(--workspace-border);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--workspace-shadow);
+}
+
+.workspace-main :is(.history-table-wrapper, .alert-table-wrapper) {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+}
+
+.workspace-main :is(.history-table, .table-products, .alert-table) {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.workspace-main :is(.history-table, .table-products, .alert-table) thead th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--workspace-border);
+  background: #eef3fa;
+  color: #425670;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.workspace-main :is(.history-table, .table-products, .alert-table) tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5ebf3;
+  color: var(--workspace-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.workspace-main :is(.history-table, .table-products) tbody tr:hover {
+  background: #f6f9fe;
+}
+
+.workspace-main .history-cell-actions {
+  display: table-cell;
+}
+
+.workspace-main .search-container input,
+.workspace-main .search-container select,
+.workspace-main .admin-form-field :is(input, select, textarea) {
+  min-height: 42px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 11px;
+  border: 1px solid #bfcde0;
+  border-radius: 8px;
+  background-color: #fff;
+  color: var(--workspace-ink);
+  font: inherit;
+}
+
+.workspace-main .admin-form-field input[type="checkbox"] {
+  min-height: 18px;
+  padding: 0;
+}
+
+.workspace-main :is(.admin-form-btn, .btn-edit, .btn-toggle, .pagination button) {
+  border-radius: 8px;
+}
+
+.workspace-main .admin-form-btn--primary {
+  background: var(--workspace-blue);
+  box-shadow: none;
+}
+
+.workspace-main .admin-form-title {
+  font-size: 1.35rem;
+}
+
+.workspace-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.workspace-tile {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+  background: #f5f8fc;
+  color: var(--workspace-muted);
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.workspace-tile strong {
+  color: var(--workspace-ink);
+  font-size: 1.25rem;
+}
+
+.workspace-tile[aria-pressed="true"],
+.workspace-tile:hover:where(button, a) {
+  border-color: #8dafe6;
+  background: #eaf2ff;
+}
+
+.workspace-main .finance-page {
+  --finance-ink: #17243a;
+  --finance-muted: #50617a;
+  --finance-line: #dce4ef;
+  --finance-paper: #f5f8fc;
+  --finance-accent: #1b53bd;
+  max-width: none;
+  padding: 0;
+}
+
+.workspace-main .primary-kpi {
+  background: #1c3964;
+  color: #fff;
+}
+
+.workspace-main .primary-kpi span,
+.workspace-main .primary-kpi small {
+  color: #cee0fb;
+}
+
+@media (max-width: 600px) {
+  .workspace-main :is(.search-container, .pagination) {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .workspace-main .search-container > :is(input, select) {
+    flex: 1 1 145px;
+  }
+
+  .workspace-main .search-container > :is(input[type="text"], input[type="search"]) {
+    flex-basis: 100%;
+  }
+
+  .workspace-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .workspace-tile {
+    padding: 8px 9px;
+  }
+}

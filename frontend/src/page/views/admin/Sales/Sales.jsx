@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useProfile } from "../../../hooks/useProfile";
 import { useAuth } from "../../../../AuthContext";
 import useFinance from "../../../hooks/useFinance";
+import { formatCurrency, PAYMENT_LABELS } from "../../../../utils/payments";
 
 
 const PERIODS = [
@@ -11,13 +12,6 @@ const PERIODS = [
   { key: "month", label: "Mes" },
   { key: "year", label: "Año" },
 ];
-
-const formatCurrency = (value) =>
-  new Intl.NumberFormat("es-AR", {
-    style: "currency",
-    currency: "ARS",
-    minimumFractionDigits: 2,
-  }).format(Number(value || 0));
 
 const SalesSummary = () => {
   const profile = useProfile();
@@ -38,16 +32,15 @@ const SalesSummary = () => {
     <main className="finance-page">
       <header className="finance-header">
         <div>
-          <p className="finance-eyebrow">Rendimiento comercial</p>
           <h1>Ventas</h1>
-          <p>Analizá la actividad de tu sucursal por período.</p>
         </div>
-        <div className="period-selector" role="tablist" aria-label="Período de ventas">
+        <div className="period-selector" role="group" aria-label="Período de ventas">
           {PERIODS.map(({ key, label }) => (
             <button
               key={key}
               type="button"
               className={selectedPeriod === key ? "selected" : ""}
+              aria-pressed={selectedPeriod === key}
               onClick={() => setSelectedPeriod(key)}
             >
               {label}
@@ -78,7 +71,6 @@ const SalesSummary = () => {
         <article className="finance-panel">
           <div className="finance-panel-heading">
             <div>
-              <span className="finance-eyebrow">Demanda</span>
               <h2>Productos más vendidos</h2>
             </div>
             <span className="panel-period">{periodLabel}</span>
@@ -104,7 +96,6 @@ const SalesSummary = () => {
         <article className="finance-panel">
           <div className="finance-panel-heading">
             <div>
-              <span className="finance-eyebrow">Cobros</span>
               <h2>Ventas por medio de pago</h2>
             </div>
           </div>
@@ -118,7 +109,7 @@ const SalesSummary = () => {
                   <div className="payment-item" key={payment.name}>
                     <div className="payment-meta">
                       <div>
-                        <strong>{payment.name}</strong>
+                        <strong>{PAYMENT_LABELS[payment.name] ?? payment.name}</strong>
                         <span>{percentage.toFixed(0)}% del total</span>
                       </div>
                       <b>{formatCurrency(payment.total)}</b>
@@ -137,7 +128,6 @@ const SalesSummary = () => {
       <section className="period-overview">
         <div className="finance-panel-heading">
           <div>
-            <span className="finance-eyebrow">Resumen</span>
             <h2>Comparación por período</h2>
           </div>
         </div>
@@ -147,6 +137,7 @@ const SalesSummary = () => {
               key={key}
               type="button"
               className={`period-summary ${selectedPeriod === key ? "active" : ""}`}
+              aria-pressed={selectedPeriod === key}
               onClick={() => setSelectedPeriod(key)}
             >
               <span>{label}</span>

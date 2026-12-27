@@ -1,5 +1,5 @@
 import { Route, Routes, Navigate, Outlet } from "react-router-dom";
-import "./App.css";
+import "./components/Layout/App.css";
 import { AuthProvider } from "./AuthContext";
 import { Login } from "./page/views/auth/Login";
 import { Dashboard } from "./page/views/admin/Dashboard";
@@ -12,21 +12,11 @@ import UserTable from "./page/views/admin/UserTable";
 import ProductTable from "./page/views/admin/ProductTable";
 import User from "./page/views/noadmin/User";
 import ProtectedRoute from "./components/ProtectedRoute";
-import Header from "./components/Header";
 import MenuDashboard from "./page/views/admin/MenuDashboard";
 import PromotionTable from "./page/views/admin/PromotionTable";
 import Promotions from "./page/views/admin/Promotions";
 import BackupPage from "./page/views/admin/BackupPage";
 import Shifts, { ShiftDetail } from "./page/views/admin/Shifts/Shifts";
-function AdminLayout() {
-  return (
-    <>
-      <Header />
-      <Outlet />
-    </>
-  );
-}
-
 function App() {
   return (
     <AuthProvider>
@@ -46,7 +36,7 @@ function App() {
         <Route
           element={
             <ProtectedRoute onlyAdmin={true}>
-              <AdminLayout />
+              <Outlet />
             </ProtectedRoute>
           }
         >

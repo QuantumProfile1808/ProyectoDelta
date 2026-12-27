@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useGetCashierSalesQuery } from "../../../../../api/bffApi";
 import { getErrorMessage } from "../../../../../api/client";
-import SaleCancellationDialog from "../../../../../components/SaleCancellationDialog";
-import ShiftDialog from "../../../../../components/ShiftDialog";
+import SaleCancellationDialog from "../../../../../components/Modal/SaleCancellationDialog";
+import ShiftDialog from "../../../../../components/Modal/ShiftDialog";
 import { formatCurrency, PAYMENT_LABELS } from "../../../../../utils/payments";
 
 export default function CashierSales({ shiftId, disabled }) {

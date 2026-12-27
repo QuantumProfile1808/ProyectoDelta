@@ -1,5 +1,6 @@
 import "./Products.css";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useCategories } from "../../../hooks/useCategories";
 import { useBranches } from "../../../hooks/useBranches";
 import { useCreateProductMutation, useLazyLookupProductByBarcodeQuery } from "../../../../api/bffApi";
@@ -75,9 +76,15 @@ const Products = () => {
 
   return (
     <div>
-      <h1>Productos</h1>
       <div className="admin-form-card">
-        <h3 className="admin-form-title">Crear producto</h3>
+        <header className="workspace-heading">
+          <h1>Nuevo producto</h1>
+          <div className="workspace-heading-actions">
+            <button type="button" className="admin-action" onClick={() => setShowCategory(true)}>Nueva categoría</button>
+            <button type="button" className="admin-action" onClick={() => setShowBranch(true)}>Nueva sucursal</button>
+            <Link to="/dashboard/tablaproductos" className="admin-action">Volver a Inventario</Link>
+          </div>
+        </header>
         <form onSubmit={handleSubmit} className="admin-form">
           <div className="admin-form-grid">
             <div className="admin-form-field product-barcode">
@@ -236,35 +243,6 @@ const Products = () => {
             <button type="submit" disabled={isLoading} className="admin-form-btn admin-form-btn--primary">Crear Producto</button>
           </div>
         </form>
-      </div>
-
-      {/* FABs */}
-      <div className="fab-container" aria-hidden={false}>
-        <div className="fab-row">
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <span className="fab-label">Nueva categoría</span>
-            <button
-              className="fab"
-              title="Crear categoría"
-              onClick={() => setShowCategory(true)}
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <div className="fab-row">
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <span className="fab-label">Nueva sucursal</span>
-            <button
-              className="fab small"
-              title="Crear sucursal"
-              onClick={() => setShowBranch(true)}
-            >
-              +
-            </button>
-          </div>
-        </div>
       </div>
 
       {showBranch && (
