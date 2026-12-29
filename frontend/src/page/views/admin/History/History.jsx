@@ -142,7 +142,7 @@ export const History = () => {
                   title="Ver detalles"
                 >
                   <td className="history-cell">{m.fecha}</td>
-                  <td className="history-cell">{m.hora}</td>
+                  <td className="history-cell">{m.hora?.slice(0, 5) || "-"}</td>
                   <td className="history-cell">
                     {movementLabels[m.tipo_de_movimiento] ?? m.tipo_de_movimiento}
                     {m.venta_anulada && m.tipo_de_movimiento === "salida" && " · Venta anulada"}
@@ -188,6 +188,9 @@ export const History = () => {
             <div>
               <div>
                 ID del movimiento: <b>{selected.id}</b>
+              </div>
+              <div>
+                Hora: <b>{selected.hora?.slice(0, 8) || "-"}</b>
               </div>
               <div>
                 Producto: <b>{selected.producto_nombre}</b>

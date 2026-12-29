@@ -1,13 +1,15 @@
-import { apiFetch } from "../../../../api/client";
+﻿import { apiFetch } from "../../../../api/client";
 import "./Users.css";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { FiArrowLeft, FiShield, FiUserPlus, FiUser, FiKey, FiEye, FiEyeOff, FiChevronDown, FiCheck } from "react-icons/fi";
 
 import { useBranches } from "../../../hooks/useBranches";
 
 
 
 const Users = () => {
+  const navigate = useNavigate();
   const [form, setForm] = useState({
     username: "",
     password: "",
@@ -19,16 +21,18 @@ const Users = () => {
   });
 
   const branches = useBranches();
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
 
   const handleChange = e => {
-  const { name, value, type, checked } = e.target;
-  setForm(prevForm => ({
-    ...prevForm,
-    [name]: type === "checkbox" ? checked : value,
-  }));
-};
+    const { name, value, type, checked } = e.target;
+    const fieldValue = name === "dni" ? value.replace(/\D/g, "") : value;
+    setForm(prevForm => ({
+      ...prevForm,
+      [name]: type === "checkbox" ? checked : fieldValue,
+    }));
+  };
   //Handle form changes
   const handleSubmit = async e => {
     e.preventDefault();
@@ -60,16 +64,7 @@ const Users = () => {
         }),
       });
 
-      alert("Usuario creado correctamente");
-      setForm({
-        username: "",
-        password: "",
-        first_name: "",
-        last_name: "",
-        dni: "",
-        sucursal: "",
-        is_staff: false,
-      });
+      navigate("/dashboard/tablausuario", { replace: true });
 
     } catch (err) {
       console.error("Network or unexpected error:", err);
@@ -79,68 +74,88 @@ const Users = () => {
     }
   };
 
-  // Render form and page
   return (
-    <div className="admin-form-card">
-      <header className="workspace-heading">
-        <h1>Nuevo usuario</h1>
-        <Link to="/dashboard/tablausuario" className="admin-action">Volver a Usuarios</Link>
-      </header>
-      <form className="admin-form" onSubmit={handleSubmit}>
-        <div className="admin-form-grid">
-          <div className="admin-form-field">
-            <label>DNI</label>
-            <input name="dni" value={form.dni} onChange={handleChange} required />
+    <div className="new-user">
+      <Link to="/dashboard/tablausuario" className="user-back">
+        <FiArrowLeft aria-hidden="true" /> Volver a usuarios
+      </Link>
+      <form onSubmit={handleSubmit} autoComplete="off">
+        <header className="user-heading">
+          <FiUserPlus aria-hidden="true" />
+          <div>
+            <h1>Nuevo usuario</h1>
+            <p>Completá todos los campos para crear la cuenta.</p>
           </div>
+        </header>
 
-          <div className="admin-form-field">
-            <label>Nombre</label>
-            <input name="first_name" value={form.first_name} onChange={handleChange} required />
+        <section>
+          <h2><FiUser aria-hidden="true" /> Datos personales</h2>
+          <div className="user-fields">
+            <label>Nombre
+              <input name="first_name" placeholder="Ej. Martina" value={form.first_name} onChange={handleChange} required />
+            </label>
+            <label>Apellido
+              <input name="last_name" placeholder="Ej. López" value={form.last_name} onChange={handleChange} required />
+            </label>
+            <label>DNI
+              <input name="dni" inputMode="numeric" placeholder="Ej. 30123456" value={form.dni} onChange={handleChange} required />
+            </label>
+            <label>Sucursal
+              <span className="user-control">
+                <select name="sucursal" value={form.sucursal} onChange={handleChange} required>
+                  <option value="">Seleccioná una sucursal</option>
+                  {branches.map(s => (
+                    <option key={s.id} value={s.id}>{s.localidad} - {s.direccion}</option>
+                  ))}
+                </select>
+                <FiChevronDown aria-hidden="true" />
+              </span>
+            </label>
           </div>
+        </section>
 
-          <div className="admin-form-field">
-            <label>Apellido</label>
-            <input name="last_name" value={form.last_name} onChange={handleChange} required />
+        <section>
+          <h2><FiKey aria-hidden="true" /> Acceso y permisos</h2>
+          <div className="user-fields">
+            <label>Usuario
+              <input name="username" placeholder="Ej. martina.lopez" value={form.username} onChange={handleChange} required />
+            </label>
+            <div>
+              <label htmlFor="new-password">Contraseña</label>
+              <div className="user-control">
+                <input id="new-password" name="password" type={showPassword ? "text" : "password"}
+                  autoComplete="new-password" placeholder="Ingresá una contraseña" value={form.password} onChange={handleChange} required />
+                <button type="button" aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setShowPassword(show => !show)}>
+                  {showPassword ? <FiEyeOff /> : <FiEye />}
+                </button>
+              </div>
+            </div>
           </div>
+          <label className="user-permission">
+            <FiShield aria-hidden="true" />
+            <span>
+              ¿Es administrador?
+              <small aria-hidden="true">{form.is_staff ? "Con acceso al panel de administración" : "Sin acceso al panel de administración"}</small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              name="is_staff"
+              checked={form.is_staff}
+              onChange={handleChange}
+            />
+            <span className="user-switch" aria-hidden="true" />
+          </label>
 
-          <div className="admin-form-field">
-            <label>Usuario</label>
-            <input name="username" value={form.username} onChange={handleChange} required />
-          </div>
+        </section>
 
-          <div className="admin-form-field">
-            <label>Contraseña</label>
-            <input name="password" type="password" value={form.password} onChange={handleChange} required />
-          </div>
-
-          <div className="admin-form-field">
-            <label>Sucursal</label>
-            <select name="sucursal" value={form.sucursal} onChange={handleChange} required>
-              <option value="">Seleccione una sucursal</option>
-              {branches.map(s => (
-                <option key={s.id} value={s.id}>
-                  {s.localidad} - {s.direccion}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="admin-form-field admin-form-checkbox">
-          <input
-            type="checkbox"
-            name="is_staff"
-            checked={form.is_staff}
-            onChange={handleChange}
-          />
-          <label>¿Es administrador?</label>
-        </div>
-
-        <div className="admin-form-actions">
-          <button type="submit" className="admin-form-btn admin-form-btn--primary" disabled={loading}>
-            {loading ? "Guardando..." : "Guardar"}
+        <footer className="user-actions">
+          <Link to="/dashboard/tablausuario">Cancelar</Link>
+          <button type="submit" disabled={loading}>
+            <FiCheck aria-hidden="true" /> {loading ? "Guardando..." : "Crear usuario"}
           </button>
-        </div>
+        </footer>
       </form>
     </div>
   );

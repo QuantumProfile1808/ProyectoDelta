@@ -1,7 +1,8 @@
 import { apiFetch } from "../../../../api/client";
 import "./UserTable.css";
 import { useState } from "react";
-import { FaEdit, FaUserShield, FaPlus } from "react-icons/fa";
+import { FaUserShield, FaPlus } from "react-icons/fa";
+import { FiEdit } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import EditUserModal from "./components/EditUserModal";
 
@@ -181,7 +182,7 @@ const UserTable = () => {
                   ? `${u.sucursal.localidad} - ${u.sucursal.direccion}`
                   : "-"}
               </td>
-              <td className="history-cell">
+              <td className="history-cell user-active-cell">
                 <label className="switch">
                   <input
                     type="checkbox"
@@ -192,12 +193,15 @@ const UserTable = () => {
                 </label>
               </td>
               <td className="history-cell">
-                <div style={{ display: "flex", alignItems: "center" }}>
+                <div className="user-row-actions">
                   <button
-                    className="button-edit"
+                    type="button"
+                    className="user-edit-button"
+                    title="Editar usuario"
+                    aria-label={`Editar usuario ${u.user.username}`}
                     onClick={() => openEditModal(u)}
                   >
-                    <FaEdit />
+                    <FiEdit aria-hidden="true" />
                   </button>
                   {u.user.is_staff && (
                     <span className="icon-admin" title="Administrador">
